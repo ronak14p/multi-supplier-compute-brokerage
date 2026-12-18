@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this formalization or manuscript, please cite it as below."
+title: "Multi-Supplier GPU Compute Brokerage: SLA Risk-Sharing, Supplier Hold-Up, and Dynamic Margin-Floor Equilibria"
+type: software
+authors:
+  - family-names: Patel
+    given-names: Ronak
+    affiliation: Avon Labs
+date-released: "2026-12-17"
+license: MIT
+preferred-citation:
+  type: article
+  title: "Multi-Supplier GPU Compute Brokerage: SLA Risk-Sharing, Supplier Hold-Up, and Dynamic Margin-Floor Equilibria"
+  authors:
+    - family-names: Patel
+      given-names: Ronak
+      affiliation: Avon Labs
+  year: 2026
+  month: 12
+  date-released: "2026-12-17"
+  license: CC-BY-4.0

@@ -1,0 +1,1070 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,longtable,array}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\emergencystretch}{3em}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}[section]
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\ub}{\_\allowbreak}
+
+\title{\textbf{Multi-Supplier GPU Compute Brokerage: SLA Risk-Sharing,\\
+Supplier Hold-Up, and Dynamic Margin-Floor Equilibria}}
+
+\author{Ronak Patel\\
+\textit{Avon Labs}}
+
+\date{December 17, 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Asset-light GPU compute brokers aggregate fragmented capacity across heterogeneous external GPU suppliers and resell reliability-backed Service-Level Agreement (SLA) compute commitments to downstream enterprise workloads. Unlike vertically integrated data-center operators, pure compute intermediaries confront four interacting strategic hazards: bounded wholesale price surges across capacity-constrained supplier tiers, upstream outage and moral-hazard reliability risk under imperfect telemetry, bilateral hold-up by pivotal suppliers when alternative fallback capacity tightens, and Bertrand--Edgeworth price dispersion or correlated-outage contagion across competing brokers. This paper develops a unified game-theoretic and contract-theoretic framework connecting all four layers. First, we establish $N$-supplier merit-order routing optimality and off-margin uniqueness via linear-programming shadow-price duality, derive exact outage-adjusted merit-order reversal thresholds, and characterize dynamic margin-floor pricing across wholesale shock hyperrectangles and demand bands, uncovering an exact phase transition between fixed-overhead dilution and spillover congestion. Second, we compare warm-standby multi-homing failover against downstream SLA credit refunds, delineate self-insurable, failover-rescued, and uninsurable SLA regimes, and solve the upstream moral-hazard procurement problem under imperfect breach attribution and limited liability, proving that under positive effort cost ($c_e > 0$), higher breach-detection sensitivity strictly compresses agency rent whereas false-positive attribution noise strictly and nonlinearly inflates it when detection is imperfect. Third, we prove that the sequential random-proposer game's ex-ante expected wholesale price under non-negative gains from trade coincides on the positive-surplus domain with global maximization of the asymmetric Nash bargaining product via weighted arithmetic--geometric mean duality, showing that full fallback coverage completely insulates wholesale prices from retail spreads and SLA penalties while deriving the exact pivotal concentration threshold for $100\%$ retail spread extraction and showing how dual-primary volume splitting eliminates bilateral pivotal hold-up. Fourth, we characterize pure-strategy equilibria across capacity regimes and symmetric switching-cost boundaries, separately construct the zero-switching-cost intermediate-capacity mixed-strategy price distribution with its ceiling and interior demand-expectation link, and derive inter-supplier correlation thresholds for failover breakdown, intermediate-regime competitive solvency, and default spillover contagion. Fifth, we synthesize these four stress tests into a modular Master Viability Frontier and establish single-pillar non-redundancy, complete $2^4 = 16$ Boolean independence, strict interior feasibility, and simultaneous four-pillar knife-edge sharpness via machine-checked rational witnesses. All algebraic definitions, lemmas, and theorems---64 theorems and 2 supporting lemmas---are formally verified in Lean~4.33.1 using Mathlib with zero \texttt{sorry}s and zero non-standard axioms, complemented by 11,951 programmatically deduplicated distinct exact rational assertion checks mapped across all 66 declarations.
+\end{abstract}
+
+\section{Introduction}
+
+Modern machine-learning inference and training workloads increasingly rely on asset-light GPU compute brokers---intermediaries that own no physical accelerators, procure short-term wholesale capacity from multiple external GPU cloud providers, and sell unified, SLA-backed execution guarantees to enterprise clients. Because compute execution capacity perishes instantaneously if unused and enterprise workloads suffer costly checkpoint-migration delays when interrupted, a compute broker does not merely clear a frictionless spot commodity. Instead, the broker simultaneously navigates multi-supplier operational routing, upstream--downstream reliability contract design, bilateral bargaining against potentially pivotal wholesale suppliers, and horizontal pricing competition against rival capacity-constrained brokers.
+
+A central puzzle in compute intermediation is why seemingly profitable retail--wholesale spreads can collapse abruptly during upstream supply tightening. Three distinct mechanisms interact to erode brokerage margins:
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{Cost-tier spillover and shock exposure:} Routing additional enterprise demand past low-cost primary capacity forces spillover into higher-cost secondary suppliers while exposing the broker to box-bounded wholesale price shocks and checkpoint-failover losses.
+  \item \textbf{Endogenous reliability and correlated outages:} Guaranteeing high uptime via financial SLA credits requires either maintaining paid warm-standby failover reservations or incentivizing upstream preventive maintenance through breach clawbacks. When positive effort cost ($c_e > 0$) combines with imperfect high-outage breach detection ($P_H < 1$) and supplier limited liability, implementing high uptime extracts a strictly positive agency rent; when upstream infrastructure exhibits common-mode failure correlation, multi-homing redundancy erodes linearly toward single-supplier failure risk as $\rho \to 1$.
+  \item \textbf{Pivotal supplier hold-up and competitive compression:} When fallback capacity across alternative suppliers falls short of contracted SLA volume, a primary supplier becomes pivotal on the uncovered tranche and can extract downstream SLA non-delivery penalties through bilateral bargaining---potentially capturing more than $100\%$ of the broker's gross retail revenue. Meanwhile, horizontal competition among intermediate-capacity brokers under zero switching costs eliminates pure-strategy equilibria, inducing price dispersion and compressing operating buffers needed to absorb correlated shocks.
+\end{enumerate}
+
+\subsection{Related Literature}
+
+Our analysis connects four classical strands of economic theory within a single domain-specific formalization. First, our multi-supplier dispatch and shadow-price characterization draw on peak-load and merit-order capacity allocation models in non-storable network industries \cite{borenstein2005,joskow2007}, extending deterministic dispatch to outage-adjusted effective costs and robust dynamic margin floors across demand bands. Second, our analysis of upstream SLA clawbacks under noisy fault telemetry builds on moral hazard with limited liability \cite{holmstrom1979,innes1990,laffont2002}, deriving explicit closed-form comparative statics of limited-liability agency rent with respect to breach-detection sensitivity and false-positive attribution alarms. Third, our supplier--broker negotiation model connects Nash bargaining and sequential outside-option theory \cite{nash1950,binmore1986} with transaction-cost hold-up and multi-sourcing diversification \cite{williamson1979,grossman1986}, yielding an exact pivotal concentration threshold for complete retail spread extraction and demonstrating how symmetric dual-primary volume splitting eliminates bilateral pivotal surcharges under incomplete aggregate fallback capacity. Fourth, our horizontal brokerage market model analyzes capacity-constrained Bertrand--Edgeworth competition \cite{edgeworth1925,kreps1983,varian1980}, symmetric pure-strategy boundaries under customer switching costs \cite{klemperer1987}, and correlated failure contagion.
+
+\subsection{Summary of Contributions and Paper Organization}
+
+The paper is organized around five formally verified modules in the \texttt{ComputeBrokerageSla} Lean~4.33.1 library, comprising 64 theorems and 2 supporting lemmas:
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{Section~\ref{sec:routing} (\texttt{MeritOrderRouting.lean}, Lemma~\ref{lem:merit_term} and Theorems~\ref{thm:cap_nec}--\ref{thm:demand_band}):} Formalizes $N$-supplier effective-cost routing, proves global optimality and off-margin uniqueness of shadow-price merit-order dispatch, characterizes outage-induced merit-order reversals and robust dynamic margin floors over box-bounded shocks, and proves an exact iff phase transition separating fixed-overhead economies of scale from tier-2 spillover congestion, alongside uniform endpoint pricing over demand bands.
+  \item \textbf{Section~\ref{sec:sla} (\texttt{SlaRiskSharing.lean}, Theorems~\ref{thm:failover_dom}--\ref{thm:mh_window}):} Characterizes warm-standby multi-homing failover versus SLA credit refunds, identifies exact parameter windows for failover-rescued versus uninsurable SLAs, analyzes $k$-backup exponential tail-risk compression and upstream penalty pass-through remediation, and solves the limited-liability moral-hazard contract under noisy breach signals.
+  \item \textbf{Section~\ref{sec:bargaining} (\texttt{SupplierBargaining.lean}, Theorems~\ref{thm:disagreement}--\ref{thm:dual_split}):} Derives the piecewise outside-option disagreement payoff of a multi-homed broker, proves sequential best-response offers in random-proposer bargaining and global maximization of the asymmetric Nash bargaining product for all real $\beta \in (0,1)$, establishes full-fallback spread insulation, characterizes the exact pivotal concentration threshold for full retail spread extraction, quantifies physical fallback-shock hold-up contagion, and proves that dual-primary demand splitting eliminates bilateral pivotal hold-up when $D/2 \le K_{\mathrm{fb}} < D$.
+  \item \textbf{Section~\ref{sec:competition} (\texttt{MarginFloorCompetition.lean}, Lemma~\ref{lem:be_nonneg} and Theorems~\ref{thm:slack_bertrand}--\ref{thm:contagion}):} Establishes pure-strategy existence in slack and scarce capacity regimes, proves global non-existence of pure-strategy equilibria across $\R^2$ in the zero-switching-cost intermediate Bertrand--Edgeworth regime, characterizes the exact ceiling-pair and symmetric pure-strategy equilibrium boundary under enterprise switching costs, constructs the globally extended mixed-strategy CDF and winning/residual demand-expectation link under zero switching costs, and derives correlation thresholds for failover breakdown, intermediate-regime solvency, and default spillover contagion.
+  \item \textbf{Section~\ref{sec:synthesis} (\texttt{ViabilitySynthesis.lean}, Theorems~\ref{thm:master_iff}--\ref{thm:bool_indep}):} Synthesizes the four sub-model stress tests into a Master Viability Frontier, proves the Compute Brokerage SLA Trilemma and dual correlation-versus-diversification impossibility theorems, and constructs explicit rational witnesses proving strict interior viability across all constraints, single-pillar non-redundancy, simultaneous four-pillar knife-edge equality, and complete $2^4 = 16$ Boolean independence.
+  \item \textbf{Section~\ref{sec:discussion} and Appendix~\ref{app:traceability}:} Discusses architectural implications, modeling assumptions and boundaries, and presents the complete 66-entry formalization traceability table mapping every theorem and lemma to its exact Lean~4 identifier.
+\end{itemize}
+
+\section{Multi-Supplier Merit-Order Routing and Dynamic Margin-Floor Feasibility}
+\label{sec:routing}
+
+\subsection{Model Primitives}
+
+Consider an asset-light GPU compute broker serving contracted enterprise workload demand $D > 0$ across a finite pool of $n \in \N$ external wholesale GPU suppliers indexed by $i \in \{0, 1, \dots, n-1\}$. Each supplier $i$ is specified by a tuple $(w_i, \bar{\delta}_i, K_i, \pi_i, \phi_i, \ell_i) \in \R^6$ consisting of:
+\begin{itemize}[leftmargin=2em]
+  \item nominal wholesale base price $w_i$ and upper wholesale price-shock bound $\bar{\delta}_i \ge 0$, so realized wholesale price under shock $\delta_i \in [0, \bar{\delta}_i]$ is $w_i + \delta_i$;
+  \item available supplier GPU capacity $K_i \ge 0$;
+  \item exogenous upstream outage or preemption hazard $\pi_i \in [0, 1)$;
+  \item checkpoint-migration switching overhead $\phi_i \ge 0$ and downstream expected SLA disruption loss $\ell_i \ge 0$ per unit of interrupted workload.
+\end{itemize}
+
+\begin{definition}[Effective Unit Cost, Feasibility, and Broker Net Profit]
+For shock $\delta_i \in \R$, supplier $i$'s \emph{effective unit cost} is
+\begin{equation}
+  c_i(\delta_i) \coloneqq w_i + \delta_i + \pi_i(\phi_i + \ell_i),
+\end{equation}
+with baseline effective cost $c_i^0 \coloneqq c_i(0)$ and worst-case effective cost $\bar{c}_i \coloneqq c_i(\bar{\delta}_i)$. A routing vector $q = (q_0, \dots, q_{n-1}) \in \R^n$ is \emph{feasible} for demand $D$ ($\mathrm{IsFeasibleRouting}$) if $0 \le q_i \le K_i$ for all $i$ and $\sum_{i=0}^{n-1} q_i = D$. A shock vector $\delta \in \R^n$ is \emph{admissible} ($\mathrm{IsAdmissibleShock}$) if $0 \le \delta_i \le \bar{\delta}_i$ for all $i$. Given posted retail SLA price $p \in \R$ and fixed operating overhead $F \in \R$, the broker's realized net profit is
+\begin{equation}
+  \Pi(p, D, F, q, \delta) \coloneqq p D - \sum_{i=0}^{n-1} c_i(\delta_i) q_i - F.
+\end{equation}
+\end{definition}
+
+\begin{definition}[Complementary-Slackness Merit-Order Dispatch]
+Given unit cost profile $c \in \R^n$ and marginal clearing shadow price $\mu \in \R$, an allocation $q^* \in \R^n$ is a \emph{merit-order dispatch} ($\mathrm{IsMeritOrderDispatch}$) for demand $D$ if $q^*$ is feasible for $D$, every infra-marginal supplier is saturated ($c_i < \mu \implies q_i^* = K_i$), and every supra-marginal supplier is idle ($\mu < c_i \implies q_i^* = 0$).
+\end{definition}
+
+\subsection{Merit-Order Optimality and Uniqueness}
+
+\begin{lemma}[Pointwise Complementary Slackness; Lean: \texttt{merit\ub order\ub term\ub nonneg}]
+\label{lem:merit_term}
+If $q^*$ is a merit-order dispatch at shadow price $\mu$ and $q$ is any feasible routing for demand $D$, then $(c_i - \mu)(q_i - q_i^*) \ge 0$ for every supplier $i \in \{0, \dots, n-1\}$.
+\end{lemma}
+\begin{proof}
+By trichotomy on $c_i$ versus $\mu$: if $c_i < \mu$, then $q_i^* = K_i \ge q_i$, so $c_i - \mu < 0$ and $q_i - q_i^* \le 0$, giving a non-negative product; if $c_i = \mu$, the product vanishes; if $c_i > \mu$, then $q_i^* = 0 \le q_i$, so both factors are non-negative.
+\end{proof}
+
+\begin{theorem}[Aggregate Capacity Necessity; Lean: \texttt{demand\ub feasibility\ub necessary\ub capacity}]
+\label{thm:cap_nec}
+If a feasible routing $q$ exists for demand $D$ across the $n$-supplier pool, then $D \le \sum_{i=0}^{n-1} K_i$.
+\end{theorem}
+\begin{proof}
+Summing the componentwise capacity bounds $q_i \le K_i$ yields $D = \sum_{i=0}^{n-1} q_i \le \sum_{i=0}^{n-1} K_i$.
+\end{proof}
+
+\begin{theorem}[Pairwise Merit-Order Exchange; Lean: \texttt{pairwise\ub merit\ub order\ub exchange}]
+\label{thm:pairwise_exchange}
+For any two suppliers with effective unit costs $c_1 \le c_2$, baseline allocations $(q_1, q_2)$, and volume transfer $\Delta \ge 0$, reallocating $\Delta$ units from supplier $2$ to supplier $1$ satisfies
+\begin{equation}
+  c_1(q_1 + \Delta) + c_2(q_2 - \Delta) \le c_1 q_1 + c_2 q_2,
+\end{equation}
+with strict inequality if and only if $c_1 < c_2$ and $\Delta > 0$.
+\end{theorem}
+\begin{proof}
+The cost reduction equals $(c_1 q_1 + c_2 q_2) - [c_1(q_1 + \Delta) + c_2(q_2 - \Delta)] = (c_2 - c_1)\Delta \ge 0$, which is strictly positive under $c_1 \le c_2$ and $\Delta \ge 0$ if and only if $c_2 - c_1 > 0$ and $\Delta > 0$.
+\end{proof}
+
+\begin{theorem}[Two-Tier Merit-Order Global Optimality; Lean: \texttt{two\ub supplier\ub merit\ub order\ub optimal}]
+\label{thm:two_tier_opt}
+Suppose $c_1 \le c_2$, $K_1 \ge 0$, $K_2 \ge 0$, and $0 \le D \le K_1 + K_2$. Define $q_1^* \coloneqq \min(D, K_1)$ and $q_2^* \coloneqq D - \min(D, K_1)$. Then $0 \le q_1^* \le K_1$, $0 \le q_2^* \le K_2$, $q_1^* + q_2^* = D$, and for every pair $(q_1, q_2)$ satisfying $q_1 \le K_1$, $q_2 \ge 0$, and $q_1 + q_2 = D$, we have $c_1 q_1^* + c_2 q_2^* \le c_1 q_1 + c_2 q_2$.
+\end{theorem}
+\begin{proof}
+Feasibility follows by case analysis on $D \le K_1$ versus $K_1 \le D$ using $D \le K_1 + K_2$. For any alternative $(q_1, q_2)$ with $q_1 \le K_1$ and $q_1 = D - q_2 \le D$, we have $q_1 \le \min(D, K_1) = q_1^*$. Substituting $q_2 = D - q_1$ gives $(c_1 q_1 + c_2 q_2) - (c_1 q_1^* + c_2 q_2^*) = (c_2 - c_1)(q_1^* - q_1) \ge 0$.
+\end{proof}
+
+\begin{theorem}[$N$-Supplier Merit-Order LP Dual Optimality; Lean: \texttt{merit\ub order\ub lp\ub duality\ub optimality}]
+\label{thm:lp_duality}
+Let $q^*$ be a merit-order dispatch for demand $D$ at shadow price $\mu$, and let $q$ be any feasible routing for demand $D$. Then
+\begin{equation}
+  \sum_{i=0}^{n-1} c_i q_i^* \le \sum_{i=0}^{n-1} c_i q_i.
+\end{equation}
+\end{theorem}
+\begin{proof}
+Summing the non-negative terms of Lemma~\ref{lem:merit_term} over $i \in \{0, \dots, n-1\}$ and using $\sum_i q_i = D = \sum_i q_i^*$ gives
+\begin{equation*}
+  0 \le \sum_{i=0}^{n-1} (c_i - \mu)(q_i - q_i^*) = \sum_{i=0}^{n-1} c_i q_i - \sum_{i=0}^{n-1} c_i q_i^* - \mu\left(\sum_{i=0}^{n-1} q_i - \sum_{i=0}^{n-1} q_i^*\right) = \sum_{i=0}^{n-1} c_i q_i - \sum_{i=0}^{n-1} c_i q_i^*. \qedhere
+\end{equation*}
+\end{proof}
+
+\begin{theorem}[Off-Margin Uniqueness of Optimal Routing; Lean: \texttt{merit\ub order\ub strict\ub uniqueness\ub off\ub margin}]
+\label{thm:off_margin_unique}
+Suppose $q^*$ is a merit-order dispatch at shadow price $\mu$, and $q$ is any feasible routing for $D$ achieving optimal cost ($\sum_i c_i q_i \le \sum_i c_i q_i^*$). Then for every supplier $i$, $c_i < \mu \implies q_i = K_i$ and $\mu < c_i \implies q_i = 0$.
+\end{theorem}
+\begin{proof}
+From the identity in Theorem~\ref{thm:lp_duality}, $\sum_i (c_i - \mu)(q_i - q_i^*) = \sum_i c_i q_i - \sum_i c_i q_i^* \le 0$. Because every summand is non-negative by Lemma~\ref{lem:merit_term}, the sum equals zero and therefore $(c_i - \mu)(q_i - q_i^*) = 0$ for each $i$. Whenever $c_i \neq \mu$, we obtain $q_i = q_i^*$, matching $K_i$ for $c_i < \mu$ and $0$ for $c_i > \mu$.
+\end{proof}
+
+\begin{theorem}[Outage-Adjusted Merit-Order Reversal; Lean: \texttt{merit\ub order\ub reversal\ub iff}]
+\label{thm:merit_reversal}
+Suppose supplier $1$ has a lower nominal quote than supplier $2$ ($w_1 < w_2$) but higher outage hazard ($\pi_2 < \pi_1$) under common disruption exposure $L = \phi + \ell$. Supplier $2$ strictly dominates supplier $1$ in effective merit order ($w_2 + \pi_2 L < w_1 + \pi_1 L$) if and only if
+\begin{equation}
+  L > \frac{w_2 - w_1}{\pi_1 - \pi_2}.
+\end{equation}
+\end{theorem}
+\begin{proof}
+Rearranging $w_2 + \pi_2 L < w_1 + \pi_1 L$ yields $w_2 - w_1 < (\pi_1 - \pi_2)L$, and dividing by $\pi_1 - \pi_2 > 0$ gives the exact equivalence.
+\end{proof}
+
+\subsection{Dynamic Margin-Floor Feasibility under Shocks and Demand Shifts}
+
+\begin{theorem}[Worst-Case Wholesale Shock Attainment; Lean: \texttt{worst\ub case\ub shock\ub profit\ub attained}]
+\label{thm:worst_shock}
+For any feasible routing $q$ and non-negative shock bounds $\bar{\delta}_i \ge 0$, the upper vertex $\bar{\delta} = (\bar{\delta}_0, \dots, \bar{\delta}_{n-1})$ is admissible and minimizes broker profit across the shock box: $\Pi(p, D, F, q, \bar{\delta}) \le \Pi(p, D, F, q, \delta)$ for all admissible $\delta$.
+\end{theorem}
+\begin{proof}
+For each $i$, $q_i \ge 0$ and $\delta_i \le \bar{\delta}_i$ imply $c_i(\delta_i) q_i \le c_i(\bar{\delta}_i) q_i$. Summing over $i$ and subtracting from $pD - F$ yields the bound.
+\end{proof}
+
+\begin{theorem}[Dynamic Margin-Floor Feasibility Characterization; Lean: \texttt{dynamic\ub margin\ub floor\ub iff}]
+\label{thm:dynamic_floor_iff}
+Let $q$ be a feasible routing for demand $D > 0$ with $\bar{\delta}_i \ge 0$, and let $\underline{m} \in \R$ be the required unit margin floor. Then $\Pi(p, D, F, q, \delta) \ge \underline{m} D$ holds for \emph{every} admissible shock $\delta \in \prod_i [0, \bar{\delta}_i]$ if and only if
+\begin{equation}
+  p \ge \underline{m} + \frac{F + \sum_{i=0}^{n-1} \bar{c}_i q_i}{D}.
+\end{equation}
+\end{theorem}
+\begin{proof}
+By Theorem~\ref{thm:worst_shock}, universal satisfaction over $\prod_i [0, \bar{\delta}_i]$ is equivalent to $\Pi(p, D, F, q, \bar{\delta}) \ge \underline{m} D$, i.e., $pD - \sum_i \bar{c}_i q_i - F \ge \underline{m} D$. Dividing by $D > 0$ establishes the equivalence.
+\end{proof}
+
+To examine demand surges under two-tier merit-order spillover ($D \ge K_1 > 0$), define the required two-tier dynamic margin-floor price
+\begin{equation}
+  p^{\min}(D) \coloneqq \underline{m} + \frac{F + c_1 K_1 + c_2(D - K_1)}{D} = \underline{m} + c_2 + \frac{F - (c_2 - c_1)K_1}{D}.
+\end{equation}
+
+\begin{theorem}[Rising Average Cost under Spillover Demand Surges; Lean: \texttt{demand\ub surge\ub average\ub cost\ub strict\ub mono}]
+\label{thm:rising_ac}
+If $K_1 > 0$, $c_1 < c_2$, and $K_1 \le D_1 < D_2$, then volume-weighted average procurement cost strictly increases:
+\begin{equation}
+  \frac{c_1 K_1 + c_2(D_1 - K_1)}{D_1} < \frac{c_1 K_1 + c_2(D_2 - K_1)}{D_2}.
+\end{equation}
+\end{theorem}
+\begin{proof}
+Cross-multiplying by $D_1 D_2 > 0$, the numerator difference equals $(c_2 - c_1) K_1 (D_2 - D_1) > 0$.
+\end{proof}
+
+\begin{theorem}[Economies-of-Scale vs.\ Spillover-Congestion Phase Transition; Lean: \texttt{demand\ub shift\ub dynamic\ub floor\ub direction\ub iff}]
+\label{thm:scale_vs_congestion}
+For $0 < K_1 \le D_1 < D_2$, the dynamic margin-floor price strictly rises with demand ($p^{\min}(D_1) < p^{\min}(D_2)$) if and only if tier-2 spillover cost excess exceeds fixed overhead:
+\begin{equation}
+  F < (c_2 - c_1) K_1.
+\end{equation}
+\end{theorem}
+\begin{proof}
+Putting $p^{\min}(D_2) - p^{\min}(D_1)$ over the common denominator $D_1 D_2 > 0$ yields the quotient $[(c_2 - c_1)K_1 - F](D_2 - D_1) / (D_1 D_2)$. Since $D_2 - D_1 > 0$ and $D_1 D_2 > 0$, this difference is strictly positive iff $F < (c_2 - c_1)K_1$.
+\end{proof}
+
+\begin{theorem}[Myopic vs.\ Shock-Robust Routing Shortfall; Lean: \texttt{myopic\ub vs\ub robust\ub routing\ub shortfall}]
+\label{thm:myopic_regret}
+Suppose supplier $1$ appears cheaper pre-shock ($c_1^0 < c_2^0$) whereas supplier $2$ is cheaper under worst-case shock ($\bar{c}_2 < \bar{c}_1$). For $D > 0$ and any retail price $p \in [\underline{m} + \bar{c}_2 + F/D,\; \underline{m} + \bar{c}_1 + F/D)$, pre-shock profit on supplier $1$ strictly exceeds that on supplier $2$, yet under worst-case shock supplier $2$ meets the margin floor $\underline{m} D$ while myopic routing to supplier $1$ strictly breaches it, with positive worst-case profit gap $(\bar{c}_1 - \bar{c}_2)D > 0$.
+\end{theorem}
+\begin{proof}
+Multiplying $c_1^0 < c_2^0$ and the two bounds on $p$ by $D > 0$ directly yields $pD - c_2^0 D - F < pD - c_1^0 D - F$ alongside $pD - \bar{c}_1 D - F < \underline{m} D \le pD - \bar{c}_2 D - F$.
+\end{proof}
+
+\begin{theorem}[Concentration Cap Bound under Idiosyncratic Spikes; Lean: \texttt{diversification\ub cap\ub idiosyncratic\ub shock\ub bound}]
+\label{thm:conc_cap}
+If per-supplier routing satisfies $0 \le q_i \le \alpha D$ and a single supplier $k$ experiences spike $\delta_k = \hat{\delta} \ge 0$ (with $\delta_i = 0$ for $i \neq k$), then $\sum_{i=0}^{n-1} \delta_i q_i \le \alpha \hat{\delta} D$, saving at least $(1 - \alpha)\hat{\delta} D$ relative to single-sourced exposure $\hat{\delta} D$.
+\end{theorem}
+\begin{proof}
+All terms $i \neq k$ vanish, leaving $\sum_i \delta_i q_i = \hat{\delta} q_k \le \alpha \hat{\delta} D$, and $\hat{\delta} D - \hat{\delta} q_k \ge (1 - \alpha)\hat{\delta} D$.
+\end{proof}
+
+\begin{theorem}[Uniform Margin-Floor Sufficiency Across a Demand Band; Lean: \texttt{uniform\ub margin\ub floor\ub across\ub demand\ub band\ub iff}]
+\label{thm:demand_band}
+For $0 < K_1 \le D_{\min} \le D_{\max}$, a posted retail price $p$ satisfies $p^{\min}(D) \le p$ for \emph{all} $D \in [D_{\min}, D_{\max}]$ if and only if
+\begin{equation}
+  p \ge \max\bigl(p^{\min}(D_{\min}),\; p^{\min}(D_{\max})\bigr).
+\end{equation}
+\end{theorem}
+\begin{proof}
+Necessity is immediate by evaluating at $D_{\min}$ and $D_{\max}$. For sufficiency, multiplying $p^{\min}(D) \le p$ by $D > 0$ rewrites the condition as $g(D) \coloneqq (p - \underline{m} - c_2)D + (c_2 - c_1)K_1 - F \ge 0$. Because $g(D)$ is affine in $D$, non-negativity at both endpoints $D_{\min}$ and $D_{\max}$ implies $g(D) \ge 0$ for every $D \in [D_{\min}, D_{\max}]$ regardless of the sign of its slope $p - \underline{m} - c_2$.
+\end{proof}
+
+\section{SLA Penalty Risk-Sharing, Multi-Homing Failover, and Supplier Moral Hazard}
+\label{sec:sla}
+
+\subsection{Warm-Standby Failover versus Downstream SLA Credit Refunds}
+
+Suppose the broker contracts with an enterprise client at retail ceiling $\bar{p}$ and contractual SLA breach penalty $S$ per unit of unfulfilled uptime. Routing exclusively to primary supplier $1$ (quote $w_1$, outage probability $\pi_1$) incurs expected unit cost
+\begin{equation}
+  C_{\mathrm{ref}}(w_1, \pi_1, S) \coloneqq w_1 + \pi_1 S.
+\end{equation}
+Alternatively, maintaining a warm-standby backup reservation on independent supplier $2$ at upfront reservation fee $r_2$, switching migration cost $\phi$, backup execution price $w_2$, and backup outage rate $\pi_2$ reduces residual SLA breach probability to $\pi_1 \pi_2$, yielding expected unit cost
+\begin{equation}
+  C_{\mathrm{fail}}(w_1, r_2, \pi_1, \phi, w_2, \pi_2, S) \coloneqq w_1 + r_2 + \pi_1(\phi + w_2) + \pi_1 \pi_2 S.
+\end{equation}
+
+\begin{theorem}[Failover vs.\ SLA Refund Dominance Threshold; Lean: \texttt{failover\ub dominates\ub refund\ub iff}]
+\label{thm:failover_dom}
+Warm-standby multi-homing weakly dominates refund-only SLA exposure ($C_{\mathrm{fail}} \le C_{\mathrm{ref}}$) if and only if
+\begin{equation}
+  r_2 \le \pi_1 \bigl[(1 - \pi_2)S - (\phi + w_2)\bigr].
+\end{equation}
+\end{theorem}
+\begin{proof}
+Subtracting $C_{\mathrm{ref}}$ from $C_{\mathrm{fail}}$ yields the algebraic identity $C_{\mathrm{fail}} - C_{\mathrm{ref}} = r_2 - \pi_1[(1 - \pi_2)S - (\phi + w_2)]$, which is non-positive if and only if $r_2 \le \pi_1[(1 - \pi_2)S - (\phi + w_2)]$.
+\end{proof}
+
+\begin{theorem}[Critical SLA Penalty Floor for Multi-Homing; Lean: \texttt{failover\ub strictly\ub dominated\ub below\ub critical\ub penalty}]
+\label{thm:crit_pen_floor}
+If $(1 - \pi_2)S \le \phi + w_2$, $\pi_1 \ge 0$, and $r_2 > 0$, then $C_{\mathrm{ref}} < C_{\mathrm{fail}}$ across every primary outage rate $\pi_1 \ge 0$.
+\end{theorem}
+\begin{proof}
+Under $(1 - \pi_2)S - (\phi + w_2) \le 0$ and $\pi_1 \ge 0$, the avoided-penalty term is non-positive, while $r_2 > 0$ makes $C_{\mathrm{fail}} - C_{\mathrm{ref}} \ge r_2 > 0$.
+\end{proof}
+
+\begin{theorem}[Failover Migration Cost Threshold; Lean: \texttt{failover\ub migration\ub cost\ub threshold\ub iff}]
+\label{thm:migration_thresh}
+For $\pi_1 > 0$, $C_{\mathrm{fail}} \le C_{\mathrm{ref}}$ holds if and only if $\phi \le (1 - \pi_2)S - w_2 - r_2 / \pi_1$.
+\end{theorem}
+\begin{proof}
+Dividing the inequality of Theorem~\ref{thm:failover_dom} by $\pi_1 > 0$ gives $r_2 / \pi_1 \le (1 - \pi_2)S - \phi - w_2$, which rearranges to the stated bound on $\phi$.
+\end{proof}
+
+\begin{theorem}[Failover-Rescue Insurability Regime; Lean: \texttt{failover\ub rescue\ub insurability\ub regime\ub iff}]
+\label{thm:failover_rescue}
+Suppose $S > 0$ and $\phi + w_2 + \pi_2 S > 0$. An SLA contract at retail ceiling $\bar{p}$ is unprofitable under credit refunds ($\bar{p} < C_{\mathrm{ref}}$) yet viable under warm-standby failover ($C_{\mathrm{fail}} \le \bar{p}$) if and only if primary outage probability lies in the rescue interval
+\begin{equation}
+  \frac{\bar{p} - w_1}{S} < \pi_1 \le \frac{\bar{p} - w_1 - r_2}{\phi + w_2 + \pi_2 S}.
+\end{equation}
+\end{theorem}
+\begin{proof}
+The first inequality rearranges $\bar{p} < w_1 + \pi_1 S$ using $S > 0$; the second rearranges $w_1 + r_2 + \pi_1(\phi + w_2 + \pi_2 S) \le \bar{p}$ using $\phi + w_2 + \pi_2 S > 0$.
+\end{proof}
+
+\begin{theorem}[Uninsurable SLA Failure Regime; Lean: \texttt{uninsurable\ub sla\ub regime\ub iff}]
+\label{thm:uninsurable}
+An SLA contract $(\bar{p}, S)$ fails break-even under both refund-only and failover sourcing ($\bar{p} < C_{\mathrm{ref}}$ and $\bar{p} < C_{\mathrm{fail}}$) if and only if $\bar{p} - w_1 < \pi_1 S$ and $\bar{p} - w_1 < r_2 + \pi_1(\phi + w_2 + \pi_2 S)$.
+\end{theorem}
+\begin{proof}
+Subtracting $w_1$ from each strict inequality directly yields the two conditions.
+\end{proof}
+
+\begin{theorem}[$k$-Standby Exponential Tail Compression and Marginal Layer Rule; Lean: \texttt{multi\ub backup\ub tail\ub compression\ub and\ub marginal\ub layer}]
+\label{thm:k_backup}
+With $k \in \N$ independent warm-standby backups each failing with probability $\pi_b \in (0, 1)$ and incremental standby cost $r_b$ per layer, residual breach probability $B_k \coloneqq \pi_1 \pi_b^k$ strictly decreases in $k$ ($B_{k+1} < B_k$ for $\pi_1 > 0$), and adding layer $k+1$ weakly lowers total expected cost $w_1 + k r_b + B_k S$ if and only if $r_b \le \pi_1 \pi_b^k (1 - \pi_b) S$.
+\end{theorem}
+\begin{proof}
+Since $\pi_1 \pi_b^k > 0$ and $\pi_b < 1$, $B_{k+1} = (\pi_1 \pi_b^k)\pi_b < \pi_1 \pi_b^k = B_k$. The incremental cost difference between $k+1$ and $k$ backups equals $r_b - \pi_1 \pi_b^k (1 - \pi_b)S$, which is non-positive if and only if $r_b \le \pi_1 \pi_b^k (1 - \pi_b)S$.
+\end{proof}
+
+\begin{theorem}[Upstream SLA Pass-Through and Local Remediation Surplus Gain; Lean: \texttt{upstream\ub sla\ub passthrough\ub remediation\ub gain}]
+\label{thm:passthrough}
+Suppose an upstream supplier can locally remediate an incipient fault (occurring with probability $\pi_1 > 0$) at unit cost $L_{\mathrm{sup}} < S$ rather than allowing downstream SLA breach $S > 0$. Passing liability share $\theta$ of $S$ to the supplier incentivizes local remediation ($L_{\mathrm{sup}} \le \theta S$) iff $\theta \ge L_{\mathrm{sup}} / S$, raising joint broker--supplier surplus by $\pi_1(S - L_{\mathrm{sup}}) > 0$ and shifting joint net payoff under liability share $\theta$ by $\pi_1(\theta S - L_{\mathrm{sup}})$ on the supplier's account.
+\end{theorem}
+\begin{proof}
+Dividing $L_{\mathrm{sup}} \le \theta S$ by $S > 0$ yields $\theta \ge L_{\mathrm{sup}}/S$; under remediation, joint expected loss drops from $\pi_1 S$ to $\pi_1 L_{\mathrm{sup}}$, generating strict surplus gain $\pi_1(S - L_{\mathrm{sup}}) > 0$.
+\end{proof}
+
+\subsection{Upstream Supplier Moral Hazard under Imperfect Breach Monitoring}
+
+Now treat primary supplier reliability as endogenous. The supplier privately chooses hidden maintenance effort $e \in \{0, 1\}$ above operating cost floor $c_0 \ge 0$:
+\begin{itemize}[leftmargin=2em]
+  \item High effort ($e = 1$) incurs effort cost $c_e \ge 0$ and lowers outage rate to $\pi_L \in [0, 1)$.
+  \item Low effort ($e = 0$) incurs zero effort cost and yields higher outage rate $\pi_H \in (\pi_L, 1]$.
+\end{itemize}
+Fault attribution telemetry is imperfect: true outages trigger a verifiable breach signal $B = 1$ with detection sensitivity $q_d \in (0, 1]$, while normal execution triggers a false-positive breach alarm with probability $\alpha_{\mathrm{fp}} \in [0, q_d)$. Hence the verifiable breach signal occurs with probability
+\begin{equation}
+  P(q_d, \alpha_{\mathrm{fp}}, \pi) \coloneqq q_d \pi + \alpha_{\mathrm{fp}}(1 - \pi).
+\end{equation}
+Notice that $P(q_d, \alpha_{\mathrm{fp}}, \pi_H) - P(q_d, \alpha_{\mathrm{fp}}, \pi_L) = (q_d - \alpha_{\mathrm{fp}})(\pi_H - \pi_L) > 0$, where $q_d - \alpha_{\mathrm{fp}} > 0$ is Youden's monitoring informativeness index. A wholesale procurement contract $(w, \tau)$ specifies base payment $w$ and breach clawback slash $\tau$ when $B = 1$, subject to \emph{Limited Liability} ($\tau \ge 0$ and $w - \tau \ge c_0$) and weak \emph{Incentive Compatibility}:
+\begin{equation}
+  w - P(q_d, \alpha_{\mathrm{fp}}, \pi_L)\tau - c_0 - c_e \ge w - P(q_d, \alpha_{\mathrm{fp}}, \pi_H)\tau - c_0.
+\end{equation}
+Following standard principal--agent implementation conventions, we assume principal-favorable tie-breaking whereby an indifferent supplier chooses high effort ($e = 1$), permitting exact attainment of the minimum expected transfer.
+
+\begin{theorem}[Moral-Hazard Incentive-Compatibility Threshold; Lean: \texttt{moral\ub hazard\ub ic\ub threshold\ub iff}]
+\label{thm:mh_ic}
+Under informative monitoring ($\alpha_{\mathrm{fp}} < q_d$) and $\pi_L < \pi_H$, contract $(w, \tau)$ is incentive-compatible if and only if
+\begin{equation}
+  \tau \ge \tau^{\mathrm{IC}} \coloneqq \frac{c_e}{(q_d - \alpha_{\mathrm{fp}})(\pi_H - \pi_L)}.
+\end{equation}
+\end{theorem}
+\begin{proof}
+Canceling $w - c_0$ from both sides of IC leaves $[P(q_d, \alpha_{\mathrm{fp}}, \pi_H) - P(q_d, \alpha_{\mathrm{fp}}, \pi_L)]\tau \ge c_e$, i.e., $(q_d - \alpha_{\mathrm{fp}})(\pi_H - \pi_L)\tau \ge c_e$. Dividing by the positive denominator gives $\tau \ge \tau^{\mathrm{IC}}$.
+\end{proof}
+
+\begin{theorem}[Optimal Limited-Liability Contract and Agency Rent; Lean: \texttt{moral\ub hazard\ub optimal\ub ll\ub contract}]
+\label{thm:mh_opt}
+Suppose $c_e \ge 0$, $0 \le \pi_L < \pi_H \le 1$, and $\alpha_{\mathrm{fp}} < q_d \le 1$. Define $\tau^* \coloneqq \tau^{\mathrm{IC}}$ and $w^* \coloneqq c_0 + \tau^*$. Then $(w^*, \tau^*)$ satisfies Incentive Compatibility, Limited Liability, and supplier Individual Rationality ($U(e=1) \ge 0$), and globally minimizes expected wholesale transfer $w - P_L \tau$ over all IC and LL contracts at
+\begin{equation}
+  T^*_{\min} \coloneqq c_0 + c_e + \mathcal{R}_{\mathrm{MH}}, \qquad
+  \mathcal{R}_{\mathrm{MH}} \coloneqq \frac{c_e\bigl[1 - q_d \pi_H - \alpha_{\mathrm{fp}}(1 - \pi_H)\bigr]}{(q_d - \alpha_{\mathrm{fp}})(\pi_H - \pi_L)} \ge 0.
+\end{equation}
+In particular, $\mathcal{R}_{\mathrm{MH}} > 0$ holds whenever $c_e > 0$ and $P(q_d, \alpha_{\mathrm{fp}}, \pi_H) < 1$. At zero effort cost ($c_e = 0$), $\tau^{\mathrm{IC}} = 0$ and $\mathcal{R}_{\mathrm{MH}} = 0$, so the no-clawback floor contract $(c_0, 0)$ already induces high effort ($e = 1$) under the tie-breaking rule; similarly, $\mathcal{R}_{\mathrm{MH}} = 0$ when $P(q_d, \alpha_{\mathrm{fp}}, \pi_H) = 1$, and at perfect detection sensitivity ($q_d = 1$), $\mathcal{R}_{\mathrm{MH}} = c_e(1 - \pi_H)/(\pi_H - \pi_L)$ is invariant to $\alpha_{\mathrm{fp}} < 1$.
+\end{theorem}
+\begin{proof}
+Let $P_L \coloneqq P(q_d, \alpha_{\mathrm{fp}}, \pi_L)$ and $P_H \coloneqq P(q_d, \alpha_{\mathrm{fp}}, \pi_H)$. Because $q_d \le 1$, $\alpha_{\mathrm{fp}} < q_d \le 1$, and $\pi_L, \pi_H \in [0, 1]$, convex-combination bounds give $P_L \le 1$ and $P_H \le 1$. Under $(w^*, \tau^*)$, supplier utility at $e = 1$ equals $(1 - P_L)\tau^* - c_e = c_e[(1 - P_L) - (P_H - P_L)] / (P_H - P_L) = c_e(1 - P_H)/(P_H - P_L) = \mathcal{R}_{\mathrm{MH}} \ge 0$, proving IR and $w^* - P_L \tau^* = c_0 + c_e + \mathcal{R}_{\mathrm{MH}}$. For any IC and LL contract $(w, \tau)$, we have $w \ge c_0 + \tau$ and $\tau \ge \tau^*$ with $1 - P_L \ge 0$, so $w - P_L \tau \ge c_0 + (1 - P_L)\tau \ge c_0 + (1 - P_L)\tau^* = T^*_{\min}$.
+\end{proof}
+
+\begin{theorem}[Detection Sensitivity Compresses Agency Rent; Lean: \texttt{moral\ub hazard\ub rent\ub decreasing\ub in\ub detection}]
+\label{thm:mh_detection}
+For $c_e > 0$, $\pi_L < \pi_H$, and $\alpha_{\mathrm{fp}} < q_1 < q_2 \le 1$, increasing breach-detection sensitivity from $q_1$ to $q_2$ strictly reduces both $\tau^{\mathrm{IC}}$ and limited-liability agency rent $\mathcal{R}_{\mathrm{MH}}$.
+\end{theorem}
+\begin{proof}
+The denominator $(q - \alpha_{\mathrm{fp}})(\pi_H - \pi_L)$ strictly increases in $q$, immediately lowering $\tau^{\mathrm{IC}}$. For $\mathcal{R}_{\mathrm{MH}}$, cross-multiplying $\mathcal{R}_{\mathrm{MH}}(q_1) - \mathcal{R}_{\mathrm{MH}}(q_2)$ over the positive product of denominators yields numerator $c_e (1 - \alpha_{\mathrm{fp}})(q_2 - q_1)(\pi_H - \pi_L) > 0$ since $\alpha_{\mathrm{fp}} < q_2 \le 1$.
+\end{proof}
+
+\begin{theorem}[False-Positive Attribution Noise Inflates Agency Rent; Lean: \texttt{moral\ub hazard\ub rent\ub increasing\ub in\ub false\ub positives}]
+\label{thm:mh_fp}
+For $c_e > 0$, $\pi_L < \pi_H$, and $\alpha_1 < \alpha_2 < q_d < 1$, higher false-positive attribution noise strictly increases both $\tau^{\mathrm{IC}}$ and limited-liability agency rent $\mathcal{R}_{\mathrm{MH}}$.
+\end{theorem}
+\begin{proof}
+As $\alpha_{\mathrm{fp}}$ rises, $(q_d - \alpha_{\mathrm{fp}})$ shrinks, raising $\tau^{\mathrm{IC}}$. Cross-multiplying $\mathcal{R}_{\mathrm{MH}}(\alpha_2) - \mathcal{R}_{\mathrm{MH}}(\alpha_1)$ gives positive numerator $c_e (1 - q_d)(\alpha_2 - \alpha_1)(\pi_H - \pi_L) > 0$ whenever $q_d < 1$. Notice that when $q_d = 1$, the factor $(1 - \alpha_{\mathrm{fp}})$ cancels from numerator and denominator so $\mathcal{R}_{\mathrm{MH}}$ is invariant to $\alpha_{\mathrm{fp}}$ (though $\tau^{\mathrm{IC}}$ still rises); when $q_d < 1$ and $c_e > 0$, $\mathcal{R}_{\mathrm{MH}}$ increases strictly and nonlinearly (hyperbolically) as $\alpha_{\mathrm{fp}} \to q_d^-$.
+\end{proof}
+
+\begin{theorem}[High-Effort Procurement vs.\ Low-Effort Cost Benchmark; Lean: \texttt{broker\ub induces\ub high\ub effort\ub iff}]
+\label{thm:induce_effort}
+High-effort procurement cost $T^*_{\min} + \pi_L S$ lies strictly below the low-effort cost benchmark $c_0 + \pi_H S$ (representing behavioral shirking acceptance when $c_e > 0$, and a hypothetical no-effort cost benchmark when $c_e = 0$) if and only if $(\pi_H - \pi_L)S > c_e + \mathcal{R}_{\mathrm{MH}}$.
+\end{theorem}
+\begin{proof}
+Expanding $T^*_{\min} = c_0 + c_e + \mathcal{R}_{\mathrm{MH}}$ and canceling $c_0$ yields the exact inequality.
+\end{proof}
+
+\begin{theorem}[Bounded Viable SLA Penalty Window under Moral Hazard; Lean: \texttt{moral\ub hazard\ub viable\ub sla\ub penalty\ub window\ub iff}]
+\label{thm:mh_window}
+For $0 < \pi_L < \pi_H$, high-effort procurement cost $T^*_{\min} + \pi_L S$ simultaneously lies strictly below the low-effort cost benchmark $c_0 + \pi_H S$ (strictly dominating shirking acceptance when $c_e > 0$) and breaks even below retail ceiling $\bar{p}$ ($T^*_{\min} + \pi_L S \le \bar{p}$) if and only if
+\begin{equation}
+  \frac{c_e + \mathcal{R}_{\mathrm{MH}}}{\pi_H - \pi_L} < S \le \frac{\bar{p} - T^*_{\min}}{\pi_L}.
+\end{equation}
+\end{theorem}
+\begin{proof}
+Combining Theorem~\ref{thm:induce_effort} (divided by $\pi_H - \pi_L > 0$) with $\pi_L S \le \bar{p} - T^*_{\min}$ (divided by $\pi_L > 0$) yields both bounds.
+\end{proof}
+
+\section{Strategic Supplier--Broker Bargaining and Hold-Up Equilibrium}
+\label{sec:bargaining}
+
+\subsection{Outside-Option Disagreement Payoff and Asymmetric Nash Bargaining}
+
+Consider bilateral wholesale negotiation over primary demand $D > 0$ between a broker (earning retail SLA price $p$ per served unit and paying SLA non-delivery penalty $S_{\mathrm{nd}}$ per unserved unit) and a low-cost primary supplier $0$ with unit operating cost $c_0$ and sufficient capacity $K_0 \ge D$. If bilateral negotiation breaks down, supplier $0$'s non-storable GPU cycles perish with zero net profit, while the broker deploys its alternative multi-supplier fallback pool of capacity $K_{\mathrm{fb}} \ge 0$ at unit cost $c_{\mathrm{fb}}$ and defaults on any uncovered shortfall $D - \min(D, K_{\mathrm{fb}})$:
+\begin{equation}
+  d_{\mathrm{brk}}(K_{\mathrm{fb}}) \coloneqq p D - c_{\mathrm{fb}} \min(D, K_{\mathrm{fb}}) - (p + S_{\mathrm{nd}})\bigl(D - \min(D, K_{\mathrm{fb}})\bigr).
+\end{equation}
+Define primary supplier $0$'s \emph{pivotal bottleneck concentration share}
+\begin{equation}
+  h(D, K_{\mathrm{fb}}) \coloneqq 1 - \frac{\min(D, K_{\mathrm{fb}})}{D} \in [0, 1],
+\end{equation}
+and for supplier bargaining weight $\beta \in (0, 1)$, define the wholesale price schedule
+\begin{equation}
+  w^*(h) \coloneqq c_0 + \beta(c_{\mathrm{fb}} - c_0) + \beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}}) h.
+\end{equation}
+Joint bilateral gains from trade equal $\Sigma(K_{\mathrm{fb}}) \coloneqq (p - c_0)D - d_{\mathrm{brk}}(K_{\mathrm{fb}}) = (c_{\mathrm{fb}} - c_0)\min(D, K_{\mathrm{fb}}) + (p + S_{\mathrm{nd}} - c_0)(D - \min(D, K_{\mathrm{fb}}))$; hence under $c_{\mathrm{fb}} \le p + S_{\mathrm{nd}}$ and $K_{\mathrm{fb}} \ge 0$, primary cost-tier advantage $c_0 \le c_{\mathrm{fb}}$ is a sufficient standing condition ensuring $\Sigma(K_{\mathrm{fb}}) \ge 0$. In the sequential random-proposer game, with probability $\beta$ supplier $0$ makes a take-it-or-leave-it offer $w$ (accepted at indifference by the broker iff $(p - w)D \ge d_{\mathrm{brk}}$, yielding supplier payoff $\Pi_{\mathrm{sup}}^{\mathrm{prop}}(w) \coloneqq (w - c_0)D$ if accepted and $0$ otherwise), and with probability $1 - \beta$ the broker offers $w$ (accepted at indifference by the supplier iff $w \ge c_0$, yielding broker payoff $\Pi_{\mathrm{brk}}^{\mathrm{prop}}(w) \coloneqq (p - w)D$ if accepted and $d_{\mathrm{brk}}$ otherwise).
+
+\begin{theorem}[Broker Outside-Option Regimes and Monotonicity; Lean: \texttt{broker\ub disagreement\ub payoff\ub regimes\ub and\ub monotonicity}]
+\label{thm:disagreement}
+When $D \le K_{\mathrm{fb}}$, $d_{\mathrm{brk}}(K_{\mathrm{fb}}) = (p - c_{\mathrm{fb}})D$. When $K_{\mathrm{fb}} \le D$, $d_{\mathrm{brk}}(K_{\mathrm{fb}}) = (p - c_{\mathrm{fb}})K_{\mathrm{fb}} - S_{\mathrm{nd}}(D - K_{\mathrm{fb}})$. Moreover, if $c_{\mathrm{fb}} < p + S_{\mathrm{nd}}$, then $d_{\mathrm{brk}}(K_1) < d_{\mathrm{brk}}(K_2)$ for all $K_1 < K_2 \le D$.
+\end{theorem}
+\begin{proof}
+Evaluating $\min(D, K_{\mathrm{fb}})$ in each regime yields the closed-form expressions; for $K_1 < K_2 \le D$, $d_{\mathrm{brk}}(K_2) - d_{\mathrm{brk}}(K_1) = (p + S_{\mathrm{nd}} - c_{\mathrm{fb}})(K_2 - K_1) > 0$.
+\end{proof}
+
+\begin{theorem}[Sequential Best-Response Offers and Ex-Ante Expected Price; Lean: \texttt{random\ub proposer\ub spe\ub wholesale\ub price}]
+\label{thm:spe_price}
+Suppose $D > 0$ and joint gains from trade are non-negative: $\Sigma(K_{\mathrm{fb}}) \coloneqq (p - c_0)D - d_{\mathrm{brk}}(K_{\mathrm{fb}}) \ge 0$ (including the zero-surplus singleton-IR boundary $\Sigma(K_{\mathrm{fb}}) = 0$, where $w_{\mathrm{sup}} = c_0 = w_{\mathrm{brk}}$ is the unique mutually acceptable offer, though proposers are also indifferent to rejected offers yielding disagreement payoffs). Under responder acceptance at indifference, supplier offer $w_{\mathrm{sup}} \coloneqq p - d_{\mathrm{brk}}(K_{\mathrm{fb}})/D$ is accepted, yields non-negative supplier payoff, and globally maximizes $\Pi_{\mathrm{sup}}^{\mathrm{prop}}(w)$ over $\R$; broker offer $w_{\mathrm{brk}} \coloneqq c_0$ is accepted, weakly exceeds $d_{\mathrm{brk}}(K_{\mathrm{fb}})$ for the broker, and globally maximizes $\Pi_{\mathrm{brk}}^{\mathrm{prop}}(w)$ over $\R$; and under these accepted optimal proposals (whose realized transaction price is random, $w_{\mathrm{sup}}$ or $w_{\mathrm{brk}}$, whenever $\Sigma > 0$), the ex-ante expected wholesale price $\beta w_{\mathrm{sup}} + (1 - \beta)w_{\mathrm{brk}}$ equals $w^*(h(D, K_{\mathrm{fb}}))$.
+\end{theorem}
+\begin{proof}
+For $w_{\mathrm{sup}}$, $(p - w_{\mathrm{sup}})D = d_{\mathrm{brk}}$, so the broker accepts and supplier payoff equals $(p - c_0)D - d_{\mathrm{brk}} \ge 0$; any accepted $w$ satisfies $(w - c_0)D \le (p - c_0)D - d_{\mathrm{brk}}$, while rejected offers yield $0$. Symmetrically, $w_{\mathrm{brk}} = c_0$ is accepted with broker payoff $(p - c_0)D \ge d_{\mathrm{brk}}$, dominating every accepted $w \ge c_0$ and rejected $w < c_0$. Multiplying $\beta w_{\mathrm{sup}} + (1 - \beta)c_0$ by $D > 0$ verifies equality with $w^*(h(D, K_{\mathrm{fb}}))D$.
+\end{proof}
+
+\begin{theorem}[Global Maximization of the Asymmetric Nash Bargaining Product; Lean: \texttt{nash\ub product\ub global\ub maximizer}]
+\label{thm:nash_max}
+Suppose $D > 0$, $\beta \in (0, 1)$, and joint gains from trade are strictly positive: $\Sigma \coloneqq (p - c_0)D - d_{\mathrm{brk}}(K_{\mathrm{fb}}) > 0$ (so the individually rational interval $[c_0,\; p - d_{\mathrm{brk}}/D]$ has non-empty interior, in contrast to the zero-surplus singleton $\{c_0\}$). Then $w^* \coloneqq w^*(h(D, K_{\mathrm{fb}}))$ satisfies bilateral individual rationality ($c_0 \le w^*$ and $w^* D \le pD - d_{\mathrm{brk}}$) and globally maximizes the asymmetric Nash product
+\begin{equation}
+  \mathcal{N}(w) \coloneqq \bigl[(w - c_0)D\bigr]^\beta \bigl[pD - wD - d_{\mathrm{brk}}\bigr]^{1 - \beta}
+\end{equation}
+over every individually rational wholesale price $w \in [c_0,\; p - d_{\mathrm{brk}}/D]$.
+\end{theorem}
+\begin{proof}
+At $w^*$, direct algebra gives supplier surplus $x^* \coloneqq (w^* - c_0)D = \beta \Sigma > 0$ and broker net surplus $y^* \coloneqq pD - w^* D - d_{\mathrm{brk}} = (1 - \beta)\Sigma > 0$, establishing individual rationality and $\mathcal{N}(w^*) = \Sigma \cdot \beta^\beta (1 - \beta)^{1 - \beta}$. For any individually rational $w$, let $x \coloneqq (w - c_0)D \ge 0$ and $y \coloneqq pD - wD - d_{\mathrm{brk}} \ge 0$, so $x + y = \Sigma$. Applying the weighted arithmetic--geometric mean inequality with weights $(\beta, 1 - \beta)$ to $(x/\beta,\; y/(1 - \beta))$ yields
+\begin{equation*}
+  \frac{x^\beta y^{1 - \beta}}{\beta^\beta (1 - \beta)^{1 - \beta}} = \left(\frac{x}{\beta}\right)^\beta \left(\frac{y}{1 - \beta}\right)^{1 - \beta} \le \beta \cdot \frac{x}{\beta} + (1 - \beta)\cdot \frac{y}{1 - \beta} = x + y = \Sigma,
+\end{equation*}
+and multiplying by $\beta^\beta (1 - \beta)^{1 - \beta} > 0$ proves $\mathcal{N}(w) \le \mathcal{N}(w^*)$.
+\end{proof}
+
+\subsection{Hold-Up Compression, Spread Extraction, and Multi-Sourcing Defense}
+
+Theorems~\ref{thm:full_div}--\ref{thm:fallback_contagion} and~\ref{thm:dual_split} characterize algebraic properties and thresholds of the price schedule $w^*(h)$: on the non-negative-surplus domain $\Sigma(K_{\mathrm{fb}}) \ge 0$ (for which $c_0 \le c_{\mathrm{fb}} \le p + S_{\mathrm{nd}}$ with $K_{\mathrm{fb}} \ge 0$ is sufficient, whereas $\Sigma < 0$ precludes mutually acceptable spot trade), $w^*(h)$ gives the ex-ante expected wholesale price under the accepted optimal offers $(w_{\mathrm{sup}}, w_{\mathrm{brk}})$ of Theorem~\ref{thm:spe_price} (so spread and margin-floor comparisons hold in expectation in the random-proposer game, though individual realized offers may fall above or below $w^*(h)$), and on the positive-surplus domain $\Sigma(K_{\mathrm{fb}}) > 0$ it equals the deterministic asymmetric Nash bargaining price of Theorem~\ref{thm:nash_max}.
+
+\begin{theorem}[Full-Diversification Retail-Spread Insulation; Lean: \texttt{full\ub diversification\ub insulates\ub retail\ub spread}]
+\label{thm:full_div}
+Whenever $0 < D \le K_{\mathrm{fb}}$, pivotal share $h(D, K_{\mathrm{fb}}) = 0$ and $w^*(h(D, K_{\mathrm{fb}})) = (1 - \beta)c_0 + \beta c_{\mathrm{fb}}$, completely insulating wholesale pricing from retail price $p$ and SLA penalty $S_{\mathrm{nd}}$.
+\end{theorem}
+\begin{proof}
+For $D \le K_{\mathrm{fb}}$, $\min(D, K_{\mathrm{fb}}) = D$, so $h = 1 - D/D = 0$ and $w^*(0) = c_0 + \beta(c_{\mathrm{fb}} - c_0) = (1 - \beta)c_0 + \beta c_{\mathrm{fb}}$.
+\end{proof}
+
+\begin{theorem}[Hold-Up Rent Monotonicity in Bottleneck Share; Lean: \texttt{holdup\ub rent\ub monotone\ub in\ub bottleneck\ub share}]
+\label{thm:holdup_mono}
+If $\beta > 0$ and $c_{\mathrm{fb}} < p + S_{\mathrm{nd}}$, then $w^*(h_1) < w^*(h_2)$ whenever $h_1 < h_2$.
+\end{theorem}
+\begin{proof}
+The difference $w^*(h_2) - w^*(h_1) = \beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}})(h_2 - h_1)$ is a product of three positive terms.
+\end{proof}
+
+\begin{theorem}[Multi-Supplier Pool Hold-Up Compression Rate; Lean: \texttt{multi\ub supplier\ub pool\ub holdup\ub compression}]
+\label{thm:pool_compression}
+With $m \in \N$ symmetric alternative suppliers each providing surviving post-shock capacity $k_{\mathrm{eff}} > 0$ ($D > 0$, $\beta > 0$, $c_{\mathrm{fb}} < p + S_{\mathrm{nd}}$), adding an $(m+1)$-th alternative supplier while $(m+1)k_{\mathrm{eff}} \le D$ reduces the bargained wholesale price by exact decrement $\beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}})(k_{\mathrm{eff}}/D) > 0$.
+\end{theorem}
+\begin{proof}
+For $(m+1)k_{\mathrm{eff}} \le D$, pivotal share drops by $k_{\mathrm{eff}}/D$, reducing $w^*$ by $\beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}})(k_{\mathrm{eff}}/D) > 0$.
+\end{proof}
+
+\begin{theorem}[Bottleneck Concentration Threshold for Full Spread Extraction; Lean: \texttt{full\ub retail\ub spread\ub extraction\ub iff}]
+\label{thm:full_extraction}
+Under $\beta > 0$ and $c_{\mathrm{fb}} < p + S_{\mathrm{nd}}$, the bottleneck supplier extracts at least $100\%$ of the broker's retail price ($w^*(h) \ge p$, leaving non-positive retail spread $p - w^*(h) \le 0$) if and only if
+\begin{equation}
+  h \ge h^{\mathrm{crit}} \coloneqq \frac{p - c_0 - \beta(c_{\mathrm{fb}} - c_0)}{\beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}})}.
+\end{equation}
+\end{theorem}
+\begin{proof}
+Rearranging $c_0 + \beta(c_{\mathrm{fb}} - c_0) + \beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}})h \ge p$ and dividing by $\beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}}) > 0$ gives $h \ge h^{\mathrm{crit}}$.
+\end{proof}
+
+\begin{theorem}[Hold-Up Trap; Lean: \texttt{interior\ub spread\ub extraction\ub existence\ub iff}]
+\label{thm:interior_trap}
+If $\beta > 0$, $c_{\mathrm{fb}} < p + S_{\mathrm{nd}}$, and $c_0 + \beta(c_{\mathrm{fb}} - c_0) < p$, then the critical extraction threshold satisfies $h^{\mathrm{crit}} \in (0, 1]$ if and only if
+\begin{equation}
+  S_{\mathrm{nd}} \ge \frac{1 - \beta}{\beta}(p - c_0).
+\end{equation}
+\end{theorem}
+\begin{proof}
+Positivity $h^{\mathrm{crit}} > 0$ holds by $p > c_0 + \beta(c_{\mathrm{fb}} - c_0)$. Moreover, $h^{\mathrm{crit}} \le 1 \iff p - c_0 - \beta(c_{\mathrm{fb}} - c_0) \le \beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}}) \iff (1 - \beta)(p - c_0) \le \beta S_{\mathrm{nd}}$ (attaining equality $h^{\mathrm{crit}} = 1$ at the boundary).
+\end{proof}
+
+\begin{theorem}[Margin-Floor Safe Bottleneck Concentration; Lean: \texttt{margin\ub floor\ub safe\ub concentration\ub iff}]
+\label{thm:safe_conc}
+For $D > 0$, $\beta > 0$, and $c_{\mathrm{fb}} < p + S_{\mathrm{nd}}$, expected bargained broker profit (at schedule $w^*(h)$) meets dynamic margin floor $\underline{m} D$ ($(p - w^*(h))D - F \ge \underline{m} D$) if and only if $h$ lies at or below the raw algebraic cutoff
+\begin{equation}
+  h \le h^{\max}(\underline{m}) \coloneqq \frac{p - \underline{m} - F/D - c_0 - \beta(c_{\mathrm{fb}} - c_0)}{\beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}})}.
+\end{equation}
+Because physical bottleneck shares satisfy $h \in [0, 1]$, when $h^{\max}(\underline{m}) \ge 0$ the largest physically feasible share is $\min(1, h^{\max}(\underline{m}))$, whereas $h^{\max}(\underline{m}) < 0$ admits no physically feasible share.
+\end{theorem}
+\begin{proof}
+Dividing $(p - w^*(h))D - F \ge \underline{m} D$ by $D > 0$ yields $w^*(h) \le p - \underline{m} - F/D$, which rearranges to $h \le h^{\max}(\underline{m})$.
+\end{proof}
+
+\begin{theorem}[Indirect Hold-Up Contagion from Physical Fallback Shocks; Lean: \texttt{fallback\ub capacity\ub shock\ub holdup\ub contagion}]
+\label{thm:fallback_contagion}
+If a physical upstream capacity shock contracts fallback capacity from $K_{\mathrm{fb}} \in (0, D]$ to $(1 - \xi)K_{\mathrm{fb}}$ with $\xi \in (0, 1]$ ($\beta > 0$, $c_{\mathrm{fb}} < p + S_{\mathrm{nd}}$), surviving fallback capacity remains non-negative ($(1 - \xi)K_{\mathrm{fb}} \ge 0$), post-shock bottleneck share remains physical ($h_{\mathrm{post}} \in [0, 1]$), and primary supplier $0$'s wholesale price schedule $w^*$ jumps by $\beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}})(\xi K_{\mathrm{fb}} / D) > 0$ despite zero change in $c_0$.
+\end{theorem}
+\begin{proof}
+From $0 < \xi \le 1$ and $0 < K_{\mathrm{fb}} \le D$, $0 \le (1 - \xi)K_{\mathrm{fb}} < K_{\mathrm{fb}} \le D$, giving $h_{\mathrm{post}} = 1 - (1 - \xi)K_{\mathrm{fb}}/D \in [0, 1]$ and $h_{\mathrm{post}} - h_{\mathrm{pre}} = \xi K_{\mathrm{fb}}/D > 0$.
+\end{proof}
+
+\begin{theorem}[Ex-Ante Standby Reservation as a Hold-Up Defense; Lean: \texttt{ex\ub ante\ub standby\ub reservation\ub holdup\ub defense}]
+\label{thm:standby_defense}
+Suppose primary cost-tier ordering $c_0 \le c_{\mathrm{fb}} \le p + S_{\mathrm{nd}}$ holds and reserving fallback capacity $K_{\mathrm{fb}} \in [0, D]$ prior to bargaining costs $r_{\mathrm{fb}}$ per unit. For any $0 \le K_1 < K_2 \le D$ ($D > 0$), joint gains from trade are non-negative at both capacities ($\Sigma(K_1) \ge 0$ and $\Sigma(K_2) \ge 0$, so bilateral agreement is feasible under the accepted optimal offers $(w_{\mathrm{sup}}, w_{\mathrm{brk}})$ of Theorem~\ref{thm:spe_price}, with the zero-surplus boundary yielding the same broker operating payoff $(p - c_0)D = d_{\mathrm{brk}}$ under agreement or disagreement), and ex-ante expected broker net profit $[p - w^*(h(D, K_{\mathrm{fb}}))]D - r_{\mathrm{fb}} K_{\mathrm{fb}}$ (equivalently deterministic net profit under the positive-surplus Nash solution) strictly increases from $K_1$ to $K_2$ when $r_{\mathrm{fb}} < \beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}})$ and strictly decreases when $r_{\mathrm{fb}} > \beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}})$.
+\end{theorem}
+\begin{proof}
+For each $K_i \in [0, D]$, $\Sigma(K_i) = (c_{\mathrm{fb}} - c_0)K_i + (p + S_{\mathrm{nd}} - c_0)(D - K_i) \ge 0$ since $c_0 \le c_{\mathrm{fb}} \le p + S_{\mathrm{nd}}$. Moreover, the net profit difference between $K_2$ and $K_1$ simplifies identically to $[\beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}}) - r_{\mathrm{fb}}](K_2 - K_1)$, whose sign matches $\beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}}) - r_{\mathrm{fb}}$.
+\end{proof}
+
+\begin{theorem}[Dual-Primary Split Eliminates Bilateral Pivotal Hold-Up; Lean: \texttt{dual\ub primary\ub split\ub eliminates\ub pivotal\ub holdup}]
+\label{thm:dual_split}
+In the incomplete-fallback regime $D/2 \le K_{\mathrm{fb}} < D$ ($D > 0$, $\beta > 0$, $c_{\mathrm{fb}} < p + S_{\mathrm{nd}}$), single-sourcing $D$ exposes the broker to positive pivotal concentration $h(D, K_{\mathrm{fb}}) = 1 - K_{\mathrm{fb}}/D > 0$, whereas splitting primary demand into two tranches of size $D/2$ across independent low-cost suppliers (each negotiating bilaterally against the shared outside-option pool $K_{\mathrm{fb}}$) gives each tranche full fallback coverage ($h(D/2, K_{\mathrm{fb}}) = 0$), lowering unit wholesale price schedule $w^*$ by $\beta(p + S_{\mathrm{nd}} - c_{\mathrm{fb}})(1 - K_{\mathrm{fb}}/D) > 0$.
+\end{theorem}
+\begin{proof}
+Since $D/2 \le K_{\mathrm{fb}}$, $\min(D/2, K_{\mathrm{fb}}) = D/2$ so $h(D/2, K_{\mathrm{fb}}) = 0$, whereas $K_{\mathrm{fb}} < D$ implies $h(D, K_{\mathrm{fb}}) = 1 - K_{\mathrm{fb}}/D > 0$. Evaluating $w^*(1 - K_{\mathrm{fb}}/D) - w^*(0)$ gives the exact bilateral unit savings (noting that simultaneous breakdown of both negotiations at once would still exceed $K_{\mathrm{fb}} < D$).
+\end{proof}
+
+\section{Competitive Brokerage Margin-Floor Equilibria under Wholesale Shocks}
+\label{sec:competition}
+
+\subsection{Pure-Strategy Equilibria Across Capacity and Switching-Cost Regimes}
+
+Consider two competing compute brokers $b \in \{1, 2\}$ facing total enterprise market demand $M > 0$ with reservation ceiling $\bar{v}$, per-broker upstream capacity $K > 0$, and shocked effective unit cost $\tilde{c}$. Under zero client switching costs ($\sigma = 0$), demand served by broker $i$ against rival price $p_j$ is
+\begin{equation}
+  Q_i^{\mathrm{BE}}(p_i, p_j) \coloneqq
+  \begin{cases}
+    0, & \text{if } p_i > \bar{v},\\
+    \min(K, M), & \text{if } p_i \le \bar{v} \text{ and } (p_i < p_j \text{ or } p_j > \bar{v}),\\
+    \min(K, M/2), & \text{if } p_i = p_j \le \bar{v},\\
+    \min\bigl(K, \max(0, M - K)\bigr), & \text{if } p_j < p_i \le \bar{v},
+  \end{cases}
+\end{equation}
+with operating profit $\Pi_i^{\mathrm{BE}}(p_i, p_j) \coloneqq (p_i - \tilde{c}) Q_i^{\mathrm{BE}}(p_i, p_j)$.
+
+\begin{lemma}[Demand Non-Negativity; Lean: \texttt{bertrandEdgeworthDemand\ub nonneg}]
+\label{lem:be_nonneg}
+Whenever $M \ge 0$ and $K \ge 0$, $Q_i^{\mathrm{BE}}(p_i, p_j) \ge 0$ for all $(p_i, p_j) \in \R^2$.
+\end{lemma}
+\begin{proof}
+Every branch of $Q_i^{\mathrm{BE}}$ is $0$ or the minimum of non-negative quantities.
+\end{proof}
+
+\begin{theorem}[Slack-Capacity Bertrand Zero-Margin Equilibrium; Lean: \texttt{abundant\ub capacity\ub bertrand\ub zero\ub margin}]
+\label{thm:slack_bertrand}
+If $0 < M \le K$, $\tilde{c} \le \bar{v}$, and $F > 0$, then $(\tilde{c}, \tilde{c})$ is a pure-strategy Nash equilibrium against all deviations across $\R$, each broker serves $M/2$ at zero operating profit, and net profit after overhead is $-F < 0$.
+\end{theorem}
+\begin{proof}
+At $(\tilde{c}, \tilde{c})$, $Q_i^{\mathrm{BE}} = \min(K, M/2) = M/2$ and operating profit is $0$. Deviating to $p' < \tilde{c}$ yields non-positive profit by Lemma~\ref{lem:be_nonneg}; deviating to $p' > \tilde{c}$ either exceeds $\bar{v}$ (zero demand) or faces residual demand $\max(0, M - K) = 0$.
+\end{proof}
+
+\begin{theorem}[Scarce-Capacity Reservation-Floor Equilibrium; Lean: \texttt{scarce\ub capacity\ub monopoly\ub floor\ub equilibrium}]
+\label{thm:scarce_eq}
+If $0 < K \le M/2$ and $\tilde{c} < \bar{v}$, then $(\bar{v}, \bar{v})$ is a pure-strategy Nash equilibrium across $\R$ with operating profit $(\bar{v} - \tilde{c})K > 0$ per broker.
+\end{theorem}
+\begin{proof}
+At $(\bar{v}, \bar{v})$, each broker serves $\min(K, M/2) = K$ and earns $(\bar{v} - \tilde{c})K > 0$. Since $Q_i^{\mathrm{BE}}(p', \bar{v}) \le K$ for all $p'$ and vanishes for $p' > \bar{v}$, no deviation can exceed $(\bar{v} - \tilde{c})K$.
+\end{proof}
+
+\begin{theorem}[Non-Existence of Pure Equilibrium in Intermediate Capacity; Lean: \texttt{bertrand\ub edgeworth\ub no\ub pure\ub equilibrium}]
+\label{thm:no_pure_eq}
+Whenever $0 < M$, $M/2 < K < M$, and $\tilde{c} < \bar{v}$, no price pair $(p_1, p_2) \in \R^2$ is a pure-strategy Nash equilibrium of $\Pi^{\mathrm{BE}}$.
+\end{theorem}
+\begin{proof}
+Suppose $(p_1, p_2)$ were a pure NE. Pricing at $\bar{v}$ guarantees demand at least $M - K > 0$ regardless of the rival's price, so equilibrium profits satisfy $\Pi_1^{\mathrm{BE}}(p_1, p_2) \ge (\bar{v} - \tilde{c})(M - K) > 0$ and $\Pi_2^{\mathrm{BE}}(p_2, p_1) > 0$. By Lemma~\ref{lem:be_nonneg} and zero demand above $\bar{v}$, this forces $\tilde{c} < p_1 \le \bar{v}$ and $\tilde{c} < p_2 \le \bar{v}$. If $p_1 < p_2$, broker $1$ sells full capacity $K$ and strictly improves by raising price to $(p_1 + p_2)/2 < p_2$; symmetrically if $p_2 < p_1$. If $p_1 = p_2 = p \in (\tilde{c}, \bar{v}]$, each sells $M/2$, whereas broker $1$ strictly improves by undercutting to $p_1' = \tilde{c} + (p - \tilde{c})(K + M/2)/(2K) < p$, capturing full capacity $K$ and earning $(p - \tilde{c})(K + M/2)/2 > (p - \tilde{c})(M/2)$ since $K > M/2$.
+\end{proof}
+
+Now consider positive enterprise migration switching cost $\sigma > 0$ starting from symmetric incumbent bases $M/2$, with reachable capacity $\bar{K} \coloneqq \min(K, M)$ and demand rule
+\begin{equation}
+  Q_i^{\mathrm{SC}}(p_i, p_j) \coloneqq
+  \begin{cases}
+    0, & \text{if } p_i > \bar{v},\\
+    \bar{K}, & \text{if } p_i \le \bar{v} \text{ and } (p_j > \bar{v} \text{ or } p_i \le p_j - \sigma),\\
+    M - \bar{K}, & \text{if } p_i \le \bar{v},\; p_j \le \bar{v}, \text{ and } p_j \le p_i - \sigma,\\
+    M/2, & \text{otherwise } (p_i \le \bar{v},\; p_j \le \bar{v},\; |p_i - p_j| < \sigma),
+  \end{cases}
+\end{equation}
+so demand vanishes above $\bar{v}$ and capturing customers from a rival priced above $\bar{v}$ takes priority without requiring a $\sigma$ discount below $p_j$.
+
+\begin{theorem}[Ceiling-Pair and Symmetric Pure-Equilibrium Frontier under Switching Costs; Lean: \texttt{switching\ub cost\ub pure\ub equilibrium\ub iff}]
+\label{thm:switching_eq}
+For $M > 0$, $\sigma > 0$, $\tilde{c} < \bar{v}$, and $\bar{K} = \min(K, M) > M/2$, ceiling pricing $(\bar{v}, \bar{v})$ is a pure-strategy Nash equilibrium if and only if
+\begin{equation}
+  \left(\bar{K} - \frac{M}{2}\right)(\bar{v} - \tilde{c}) \le \sigma \bar{K},
+\end{equation}
+every other symmetric pair $(p, p)$ with $p \neq \bar{v}$ (both $p < \bar{v}$ and $p > \bar{v}$) fails to be a pure-strategy Nash equilibrium, and therefore a symmetric pure-strategy Nash equilibrium exists across $\R$ if and only if $(\bar{K} - M/2)(\bar{v} - \tilde{c}) \le \sigma \bar{K}$.
+\end{theorem}
+\begin{proof}
+At $(\bar{v}, \bar{v})$, each broker earns $(\bar{v} - \tilde{c})(M/2)$. Prices above $\bar{v}$ yield $0$; prices in $(\bar{v} - \sigma, \bar{v}]$ retain $M/2$ at no higher margin; poaching prices $p' \le \bar{v} - \sigma$ capture $\bar{K}$, peaking at $p' = \bar{v} - \sigma$ with profit $(\bar{v} - \sigma - \tilde{c})\bar{K} \le (\bar{v} - \tilde{c})(M/2) \iff (\bar{K} - M/2)(\bar{v} - \tilde{c}) \le \sigma \bar{K}$. For symmetric $p < \bar{v}$, deviating to $p' = \min(\bar{v}, p + \sigma/2) > p$ stays inside $|p' - p| < \sigma$ and strictly increases profit on $M/2$; for symmetric $p > \bar{v}$, $(p, p)$ yields $0$ whereas deviating to $\bar{v}$ triggers the $p > \bar{v}$ capture branch and earns $(\bar{v} - \tilde{c})\bar{K} > 0$. (Potential asymmetric off-diagonal pairs are outside this symmetric characterization.)
+\end{proof}
+
+\subsection{Zero-Switching-Cost Mixed-Strategy Construction and Correlated Contagion}
+
+Return to the zero-switching-cost intermediate Bertrand--Edgeworth regime ($\sigma = 0$, $M/2 < K < M$, $\tilde{c} < \bar{v}$). Define equilibrium operating profit $\Pi^*$, lower support floor $\underline{p}$, on-support rational CDF formula $G(p)$, and globally extended CDF $\bar{G}(p)$ across $\R$:
+\begin{equation}
+  \Pi^* \coloneqq (\bar{v} - \tilde{c})(M - K), \quad
+  \underline{p} \coloneqq \tilde{c} + (\bar{v} - \tilde{c})\frac{M - K}{K}, \quad
+  G(p) \coloneqq \frac{(p - \tilde{c})K - (\bar{v} - \tilde{c})(M - K)}{(p - \tilde{c})(2K - M)},
+\end{equation}
+\begin{equation}
+  \bar{G}(p) \coloneqq
+  \begin{cases}
+    0, & \text{if } p \le \underline{p},\\
+    G(p), & \text{if } \underline{p} < p < \bar{v},\\
+    1, & \text{if } p \ge \bar{v}.
+  \end{cases}
+\end{equation}
+
+\begin{theorem}[Mixed-Strategy Margin Floor and Dispersion Width; Lean: \texttt{mixed\ub equilibrium\ub support\ub and\ub dispersion}]
+\label{thm:mixed_support}
+For $M/2 < K < M$ and $\tilde{c} < \bar{v}$, $\Pi^* > 0$, $\tilde{c} < \underline{p} < \bar{v}$, and price dispersion width equals $\Delta p_{\mathrm{mix}} \coloneqq \bar{v} - \underline{p} = (\bar{v} - \tilde{c})(2K - M)/K > 0$.
+\end{theorem}
+\begin{proof}
+Notice $M/2 < K < M$ implies $K > 0$, $M - K > 0$, and $2K - M > 0$. Direct algebra yields $\bar{v} - \underline{p} = (\bar{v} - \tilde{c})(2K - M)/K > 0$ and $\underline{p} - \tilde{c} = (\bar{v} - \tilde{c})(M - K)/K > 0$.
+\end{proof}
+
+\begin{theorem}[Validity and Strict Monotonicity of On-Support Mixed CDF; Lean: \texttt{mixed\ub equilibrium\ub cdf\ub valid\ub and\ub strict\ub mono}]
+\label{thm:mixed_cdf}
+For $M/2 < K < M$ and $\tilde{c} < \bar{v}$, $G(\underline{p}) = 0$, $G(\bar{v}) = 1$, $0 \le G(p) \le 1$ on $[\underline{p}, \bar{v}]$, and $G(p_1) < G(p_2)$ whenever $\underline{p} \le p_1 < p_2 \le \bar{v}$.
+\end{theorem}
+\begin{proof}
+Substitution verifies $G(\underline{p}) = 0$ and $G(\bar{v}) = 1$. Cross-multiplying $G(p_2) - G(p_1)$ over positive denominators $(p_1 - \tilde{c})(p_2 - \tilde{c})(2K - M)^2$ yields positive numerator $(\bar{v} - \tilde{c})(M - K)(2K - M)(p_2 - p_1) > 0$.
+\end{proof}
+
+\begin{theorem}[Global Mixed CDF Extension and Demand-Expectation Link; Lean: \texttt{mixed\ub global\ub cdf\ub and\ub demand\ub expectation}]
+\label{thm:mixed_global}
+For $M/2 < K < M$ and $\tilde{c} < \bar{v}$, $\bar{G}(p) \in [0, 1]$ for all $p \in \R$, $\bar{G}(p_1) \le \bar{G}(p_2)$ whenever $p_1 \le p_2$, and $\bar{G}$ connects $\Pi_i^{\mathrm{BE}}$ non-vacuously to the piecewise expected profit schedule $E\Pi(p)$ ($\mathrm{mixedExpectedProfitAgainstCDF}$) across $\R$:
+\begin{enumerate}[label=(\roman*),leftmargin=2.2em]
+  \item for $p > \bar{v}$, $\Pi_i^{\mathrm{BE}}(p, p_{\mathrm{any}}) = 0 = E\Pi(p)$ for every $p_{\mathrm{any}} \in \R$;
+  \item at the ceiling $p = \bar{v}$ (where $\bar{G}(\bar{v}) = 1$), $\Pi_i^{\mathrm{BE}}(\bar{v}, p_{\mathrm{lose}}) = (\bar{v} - \tilde{c})(M - K) = E\Pi(\bar{v})$ for every strictly cheaper rival realization $p_{\mathrm{lose}} < \bar{v}$; and
+  \item for every $p < \bar{v}$ and representative winning ($p < p_{\mathrm{win}} \le \bar{v}$) and undercut ($p_{\mathrm{lose}} < p$) rival realizations,
+  \begin{equation}
+    \bigl(1 - \bar{G}(p)\bigr)\Pi_i^{\mathrm{BE}}(p, p_{\mathrm{win}}) + \bar{G}(p)\Pi_i^{\mathrm{BE}}(p, p_{\mathrm{lose}}) = E\Pi(p).
+  \end{equation}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Range and global monotonicity follow from Theorem~\ref{thm:mixed_cdf} and the endpoint match $G(\underline{p}) = 0$, $G(\bar{v}) = 1$. Above $\bar{v}$, both $\Pi_i^{\mathrm{BE}}$ and $E\Pi$ vanish. At $p = \bar{v}$, every $p_{\mathrm{lose}} < \bar{v}$ leaves residual demand $\min(K, \max(0, M - K)) = M - K$ since $0 < M - K < K$, matching $E\Pi(\bar{v}) = (\bar{v} - \tilde{c})(M - K)$. For $p < \bar{v}$ (which admits $p_{\mathrm{win}} \in (p, \bar{v}]$), $\Pi_i^{\mathrm{BE}}(p, p_{\mathrm{win}}) = (p - \tilde{c})K$ and $\Pi_i^{\mathrm{BE}}(p, p_{\mathrm{lose}}) = (p - \tilde{c})(M - K)$; weighting by $(1 - \bar{G}(p), \bar{G}(p))$ matches $(p - \tilde{c})K$ for $p \le \underline{p}$ and $(p - \tilde{c})[(1 - G(p))K + G(p)(M - K)]$ on $(\underline{p}, \bar{v})$.
+\end{proof}
+
+\begin{theorem}[Mixed-Strategy Support Indifference and Off-Support Suboptimality; Lean: \texttt{mixed\ub equilibrium\ub indifference\ub and\ub no\ub deviation}]
+\label{thm:mixed_indiff}
+For $M/2 < K < M$ and $\tilde{c} < \bar{v}$, every support price $p \in [\underline{p}, \bar{v}]$ yields $E\Pi(p) = \Pi^*$, whereas every off-support price $p < \underline{p}$ or $p > \bar{v}$ yields $E\Pi(p) < \Pi^*$.
+\end{theorem}
+\begin{proof}
+On $[\underline{p}, \bar{v}]$, $(1 - G(p))K + G(p)(M - K) = K - G(p)(2K - M) = (\bar{v} - \tilde{c})(M - K)/(p - \tilde{c})$, so multiplying by $p - \tilde{c} > 0$ gives $\Pi^*$. For $p < \underline{p}$, $(p - \tilde{c})K < (\underline{p} - \tilde{c})K = \Pi^*$; for $p > \bar{v}$, $E\Pi(p) = 0 < \Pi^*$.
+\end{proof}
+
+\begin{remark}[Atomlessness and Integration over Mixed Deviations]
+\label{rem:atomless}
+Because $p - \tilde{c} \ge \underline{p} - \tilde{c} > 0$ and $2K - M > 0$ on $[\underline{p}, \bar{v}]$, $G$ is a rational function with strictly positive denominator on $[\underline{p}, \bar{v}]$ matching $0$ at $\underline{p}$ and $1$ at $\bar{v}$. Thus $\bar{G}$ is continuous across $\R$ and defines an atomless Borel probability law on $[\underline{p}, \bar{v}]$ with zero tie mass ($\mathbb{P}(p_j = p) = 0$---crucial in particular at $p = \bar{v}$, where a tie would pay $(\bar{v} - \tilde{c})(M/2) > (\bar{v} - \tilde{c})(M - K)$), justifying both the residual-only ceiling identity and the interior two-branch expectation in Theorem~\ref{thm:mixed_global}; by standard linearity of integration (informal outside our algebraic Lean scope), $E\Pi(p) \le \Pi^*$ for all $p \in \R$ implies no profitable mixed-strategy deviation.
+\end{remark}
+
+\begin{theorem}[Comparative Statics of Correlated Wholesale Shocks; Lean: \texttt{correlated\ub wholesale\ub shock\ub compresses\ub dispersion}]
+\label{thm:shock_statics}
+Within the active intermediate-capacity regime ($M/2 < K < M$ and $\tilde{c}_1 < \tilde{c}_2 < \bar{v}$), a correlated wholesale cost surge strictly raises the lower price floor ($\underline{p}(\tilde{c}_1) < \underline{p}(\tilde{c}_2)$), preserves positive post-surge dispersion and profit ($\Delta p_{\mathrm{mix}}(\tilde{c}_2) > 0$, $\Pi^*(\tilde{c}_2) > 0$), and strictly compresses both ($\Delta p_{\mathrm{mix}}(\tilde{c}_2) < \Delta p_{\mathrm{mix}}(\tilde{c}_1)$ and $\Pi^*(\tilde{c}_2) < \Pi^*(\tilde{c}_1)$).
+\end{theorem}
+\begin{proof}
+Positivity at $\tilde{c}_2 < \bar{v}$ follows from Theorem~\ref{thm:mixed_support}. Both $\underline{p}(\tilde{c}_2) - \underline{p}(\tilde{c}_1)$ and $\Delta p_{\mathrm{mix}}(\tilde{c}_1) - \Delta p_{\mathrm{mix}}(\tilde{c}_2)$ equal $(\tilde{c}_2 - \tilde{c}_1)(2K - M)/K > 0$, while $\Pi^*(\tilde{c}_1) - \Pi^*(\tilde{c}_2) = (\tilde{c}_2 - \tilde{c}_1)(M - K) > 0$.
+\end{proof}
+
+To capture correlated upstream outages across primary and backup suppliers with marginal outage rate $\pi \in (0, 1)$ and Pearson correlation $\rho \in [0, 1]$, joint simultaneous failure occurs with probability
+\begin{equation}
+  \pi_{\mathrm{joint}}(\pi, \rho) \coloneqq \pi^2 + \rho \pi(1 - \pi),
+\end{equation}
+inducing correlated dual-homing unit cost $\tilde{c}_{\mathrm{corr}}(\rho) \coloneqq w + \delta + r_2 + \pi(\phi + w_2) + \pi_{\mathrm{joint}}(\pi, \rho) S$.
+
+\begin{theorem}[Correlated Multi-Homing Outage Monotonicity and Risk Reduction; Lean: \texttt{correlated\ub joint\ub outage\ub bounds\ub and\ub monotonicity}]
+\label{thm:corr_outage}
+For $\pi \in (0, 1)$ and $\rho_1 < \rho_2$, $\pi_{\mathrm{joint}}(\pi, 0) = \pi^2$, $\pi_{\mathrm{joint}}(\pi, 1) = \pi$, $\pi_{\mathrm{joint}}(\pi, \rho_1) < \pi_{\mathrm{joint}}(\pi, \rho_2)$, and $\pi_{\mathrm{joint}}(\pi, \rho_1) < \pi \iff \rho_1 < 1$.
+\end{theorem}
+\begin{proof}
+Endpoints follow immediately, $\pi_{\mathrm{joint}}(\pi, \rho_2) - \pi_{\mathrm{joint}}(\pi, \rho_1) = (\rho_2 - \rho_1)\pi(1 - \pi) > 0$, and $\pi - \pi_{\mathrm{joint}}(\pi, \rho_1) = (1 - \rho_1)\pi(1 - \pi) > 0 \iff \rho_1 < 1$. Thus strict tail-risk reduction below single-supplier risk $\pi$ holds for any $\rho < 1$, without requiring full independence $\rho = 0$.
+\end{proof}
+
+\begin{theorem}[Critical Correlation Destroying Multi-Homing Cost Advantage; Lean: \texttt{correlated\ub outage\ub destroys\ub failover\ub iff}]
+\label{thm:corr_destroy}
+For $\pi \in (0, 1)$ and $S > 0$, correlated failover becomes strictly costlier than refund-only SLA exposure ($w + \delta + \pi S < \tilde{c}_{\mathrm{corr}}(\rho)$) if and only if
+\begin{equation}
+  \rho > \rho^{\mathrm{fail}} \coloneqq 1 - \frac{r_2 / \pi + \phi + w_2}{(1 - \pi)S}.
+\end{equation}
+\end{theorem}
+\begin{proof}
+Rearranging $\tilde{c}_{\mathrm{corr}}(\rho) > w + \delta + \pi S$ yields $(1 - \rho)\pi(1 - \pi)S < r_2 + \pi(\phi + w_2)$; dividing by $\pi(1 - \pi)S > 0$ gives $\rho > \rho^{\mathrm{fail}}$.
+\end{proof}
+
+\begin{theorem}[Intermediate-Regime Competitive Correlation Solvency Threshold; Lean: \texttt{competitive\ub correlation\ub solvency\ub threshold\ub iff}]
+\label{thm:corr_solvency}
+In the zero-switching-cost intermediate-capacity regime ($M/2 < K < M$, so $2K - M > 0$) with positive fixed overhead $F > 0$, $\pi \in (0, 1)$, and $S > 0$, dual-homing brokers operate in an active market ($\tilde{c}_{\mathrm{corr}}(\rho) < \bar{v}$) and cover fixed overhead in mixed equilibrium ($\Pi^*(\tilde{c}_{\mathrm{corr}}(\rho)) \ge F$) if and only if
+\begin{equation}
+  \rho \le \rho^{\mathrm{solv}} \coloneqq \frac{\bar{v} - F/(M - K) - w - \delta - r_2 - \pi(\phi + w_2) - \pi^2 S}{\pi(1 - \pi)S}.
+\end{equation}
+\end{theorem}
+\begin{proof}
+Dividing $(\bar{v} - \tilde{c}_{\mathrm{corr}}(\rho))(M - K) \ge F$ by $M - K > 0$ gives $\tilde{c}_{\mathrm{corr}}(\rho) \le \bar{v} - F/(M - K)$ (which implies $\tilde{c}_{\mathrm{corr}}(\rho) < \bar{v}$ since $F/(M - K) > 0$) and isolates $\rho \le \rho^{\mathrm{solv}}$ (distinct from the refund-comparison cutoff $\rho^{\mathrm{fail}}$ of Theorem~\ref{thm:corr_destroy}).
+\end{proof}
+
+\begin{theorem}[Broker Default Spillover and Secondary Contagion; Lean: \texttt{broker\ub default\ub spillover\ub contagion\ub iff}]
+\label{thm:contagion}
+Suppose Broker~$1$ defaults ($R_1 < L_1$) and fraction $\psi$ of its SLA workload $q_1 > 0$ spills over as emergency demand onto standalone-solvent Broker~$2$ ($L_2 \le R_2$) at spot deficit $\Delta w_{\mathrm{emerg}} > 0$. Broker~$2$ suffers secondary contagion insolvency ($R_2 < L_2 + \psi q_1 \Delta w_{\mathrm{emerg}}$) if and only if $\psi > (R_2 - L_2)/(q_1 \Delta w_{\mathrm{emerg}})$.
+\end{theorem}
+\begin{proof}
+Subtracting $L_2$ and dividing by $q_1 \Delta w_{\mathrm{emerg}} > 0$ establishes both implications alongside $L_1 - R_1 > 0$ and $R_2 - L_2 \ge 0$.
+\end{proof}
+
+\section{Unified Multi-Sourcing Brokerage Viability Synthesis}
+\label{sec:synthesis}
+
+\subsection{Master Four-Pillar Viability Frontier and the SLA Trilemma}
+
+We now combine our four operational and strategic analyses into a modular stress-test evaluation over a unified brokerage configuration $\Gamma$ parameterized by contracted demand $D > 0$, retail SLA price $p$, unit margin floor $\underline{m}$, fixed overhead $F > 0$, SLA penalty $S > 0$, moral-hazard environment $(c_0, c_e, \pi_L, \pi_H, q_d, \alpha_{\mathrm{fp}})$ with contract offer $(w_{\mathrm{off}}, \tau_{\mathrm{off}})$, shock/failover tuple $(\bar{\delta}, r_2, \phi, w_2, \rho)$, bargaining fallback parameters $(K_{\mathrm{fb}}, c_{\mathrm{fb}}, \beta)$, and competitive market parameters $(\bar{v}, M, K)$. Let $w_{\mathrm{eff}} \coloneqq w_{\mathrm{off}} - P(q_d, \alpha_{\mathrm{fp}}, \pi_L)\tau_{\mathrm{off}}$ denote expected primary wholesale transfer under the moral-hazard contract and $c_{\mathrm{sys}} \coloneqq \tilde{c}_{\mathrm{corr}}(w_{\mathrm{eff}}, \bar{\delta}, r_2, \pi_L, \phi, w_2, \rho, S)$ denote worst-case shocked correlated failover unit cost. Note that $\mathrm{IsGloballyViableBrokerage}$ tests the modular conjunction of these four sub-model requirements (evaluating contracted procurement/competition at $w_{\mathrm{eff}}$ alongside the bargaining schedule $w^*(h)$ in Pillar~III, rather than constructing a single joint multi-stage game); in particular, Pillar~III evaluates margin-floor viability at the schedule $w^*(h)$ (ex-ante expected wholesale price under accepted random-proposer offers, or deterministic positive-surplus Nash price) rather than individual random-proposer offer realizations or bilateral spot participation $\Sigma(K_{\mathrm{fb}}) \ge 0$, which is separately ensured whenever $c_0 \le c_{\mathrm{fb}} < p + S$ and $K_{\mathrm{fb}} \ge 0$ (as in every witness of Table~\ref{tab:witnesses}).
+
+\begin{definition}[Four-Pillar Global Brokerage Viability]
+Configuration $\Gamma$ is \emph{globally viable} ($\mathrm{IsGloballyViableBrokerage}$) if it simultaneously satisfies:
+\begin{enumerate}[label=(\Roman*),leftmargin=2.4em]
+  \item \textbf{Shock-Robust Dynamic Margin Floor ($\mathrm{Pillar1}$):} $(p - c_{\mathrm{sys}})D - F \ge \underline{m} D$;
+  \item \textbf{Moral-Hazard IC \& Limited Liability ($\mathrm{Pillar2}$):} $(w_{\mathrm{off}}, \tau_{\mathrm{off}})$ satisfies IC and LL;
+  \item \textbf{Strategic Hold-Up Bargaining Viability ($\mathrm{Pillar3}$):} $[p - w^*(h(D, K_{\mathrm{fb}}))]D - F \ge \underline{m} D$;
+  \item \textbf{Intermediate-Regime Competitive Solvency ($\mathrm{Pillar4}$):} $M/2 < K < M$, $c_{\mathrm{sys}} < \bar{v}$, and $(\bar{v} - c_{\mathrm{sys}})(M - K) \ge F$.
+\end{enumerate}
+\end{definition}
+
+\begin{theorem}[Master Four-Pillar Viability Frontier; Lean: \texttt{master\ub four\ub pillar\ub viability\ub iff}]
+\label{thm:master_iff}
+Under $D > 0$, $F > 0$, $\alpha_{\mathrm{fp}} < q_d$, $0 < \pi_L < \pi_H$, $\pi_L < 1$, $\beta > 0$, $c_{\mathrm{fb}} < p + S$, $M/2 < K < M$, and $S > 0$, configuration $\Gamma$ is globally viable if and only if
+\begin{align}
+  p &\ge \underline{m} + \frac{F}{D} + c_{\mathrm{sys}}, \\
+  \tau_{\mathrm{off}} &\ge \tau^{\mathrm{IC}}, \quad \tau_{\mathrm{off}} \ge 0, \quad w_{\mathrm{off}} \ge c_0 + \tau_{\mathrm{off}}, \\
+  h(D, K_{\mathrm{fb}}) &\le h^{\max}(\underline{m}), \\
+  \rho &\le \frac{\bar{v} - F/(M - K) - w_{\mathrm{eff}} - \bar{\delta} - r_2 - \pi_L(\phi + w_2) - \pi_L^2 S}{\pi_L(1 - \pi_L)S}.
+\end{align}
+\end{theorem}
+\begin{proof}
+Componentwise equivalence follows by combining division by $D > 0$ for Pillar~I with Theorem~\ref{thm:mh_ic} for Pillar~II, Theorem~\ref{thm:safe_conc} for Pillar~III, and Theorem~\ref{thm:corr_solvency} (under $M/2 < K < M$ and $F > 0$, which automatically enforces $c_{\mathrm{sys}} < \bar{v}$) for Pillar~IV.
+\end{proof}
+
+\begin{theorem}[The Compute Brokerage SLA Trilemma; Lean: \texttt{sla\ub penalty\ub trilemma\ub monotone\ub tightening}]
+\label{thm:trilemma}
+Within the active intermediate-capacity regime ($M/2 < K < M$ and $\tilde{c}_{\mathrm{corr}}(S_2) < \bar{v}$), suppose $S_1 < S_2$, $\pi \in (0, 1)$, $\rho \ge 0$, $\beta > 0$, $c_{\mathrm{fb}} < p + S_1$, and $p - \underline{m} - F/D - c_0 - \beta(c_{\mathrm{fb}} - c_0) > 0$. Raising the SLA penalty from $S_1$ to $S_2$ while holding prices and supplier capabilities fixed simultaneously:
+\begin{enumerate}[label=(\alph*),leftmargin=2em]
+  \item strictly inflates correlated failover cost: $\tilde{c}_{\mathrm{corr}}(S_1) < \tilde{c}_{\mathrm{corr}}(S_2)$;
+  \item strictly lowers the raw algebraic hold-up cutoff $h^{\max}(S_2) < h^{\max}(S_1)$, and strictly tightens the physical share cap $\min(1, h^{\max}(S_2)) < \min(1, h^{\max}(S_1))$ whenever $h^{\max}(S_2) < 1$;
+  \item keeps post-increase equilibrium profit positive ($\Pi^*(S_2) > 0$) while strictly eroding it: $\Pi^*(S_2) < \Pi^*(S_1)$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Since $\pi_{\mathrm{joint}}(\pi, \rho) \ge \pi^2 > 0$, $\tilde{c}_{\mathrm{corr}}$ strictly grows with $S$, leaving $0 < (\bar{v} - \tilde{c}_{\mathrm{corr}}(S_2))(M - K) < (\bar{v} - \tilde{c}_{\mathrm{corr}}(S_1))(M - K)$. Dividing the positive numerator of $h^{\max}$ by $\beta(p + S - c_{\mathrm{fb}})$ yields $h^{\max}(S_2) < h^{\max}(S_1)$, which strictly lowers $\min(1, h^{\max})$ once $h^{\max}(S_2) < 1$.
+\end{proof}
+
+\begin{theorem}[Minimum Physical Fallback Capacity Reserve; Lean: \texttt{minimum\ub fallback\ub reserve\ub for\ub holdup\ub iff}]
+\label{thm:min_reserve}
+For physical incomplete fallback capacity $0 \le K_{\mathrm{fb}} \le D$ with $D > 0$, $\beta > 0$, and $c_{\mathrm{fb}} < p + S_{\mathrm{nd}}$, bargained hold-up viability holds if and only if $K_{\mathrm{fb}} \ge D[1 - h^{\max}(\underline{m})]$, which is equivalent to $h^{\max}(\underline{m}) \ge 0$ together with truncated physical reserve $K_{\mathrm{fb}} \ge \max(0, D[1 - h^{\max}(\underline{m})])$.
+\end{theorem}
+\begin{proof}
+For $0 \le K_{\mathrm{fb}} \le D$, $h(D, K_{\mathrm{fb}}) = 1 - K_{\mathrm{fb}}/D$, so Theorem~\ref{thm:safe_conc} gives $K_{\mathrm{fb}} \ge D[1 - h^{\max}(\underline{m})]$. Since $K_{\mathrm{fb}} \le D$ and $D > 0$, this implies $1 - h^{\max}(\underline{m}) \le 1$, i.e., $h^{\max}(\underline{m}) \ge 0$, and combined with $K_{\mathrm{fb}} \ge 0$ matches $K_{\mathrm{fb}} \ge \max(0, D[1 - h^{\max}(\underline{m})])$.
+\end{proof}
+
+\begin{theorem}[Unified Maximum Sustainable SLA Penalty Cap; Lean: \texttt{unified\ub maximum\ub sla\ub penalty\ub cap\ub iff}]
+\label{thm:max_sla_cap}
+Let $c_{\mathrm{base}} \coloneqq w + \delta + r_2 + \pi(\phi + w_2)$ and assume $D > 0$, $F > 0$, $M/2 < K < M$, and $\pi_{\mathrm{joint}}(\pi, \rho) > 0$. An SLA penalty $S$ simultaneously preserves dynamic margin-floor viability, active-market cost $\tilde{c}_{\mathrm{corr}}(S) < \bar{v}$, and intermediate-regime competitive solvency if and only if
+\begin{equation}
+  S \le \min\left(\frac{p - \underline{m} - F/D - c_{\mathrm{base}}}{\pi_{\mathrm{joint}}(\pi, \rho)},\; \frac{\bar{v} - F/(M - K) - c_{\mathrm{base}}}{\pi_{\mathrm{joint}}(\pi, \rho)}\right).
+\end{equation}
+\end{theorem}
+\begin{proof}
+Isolating $\pi_{\mathrm{joint}}(\pi, \rho) S$ in $(p - \tilde{c}_{\mathrm{corr}})D - F \ge \underline{m} D$ and $(\bar{v} - \tilde{c}_{\mathrm{corr}})(M - K) \ge F > 0$ (which enforces $\tilde{c}_{\mathrm{corr}} < \bar{v}$) and dividing by $\pi_{\mathrm{joint}}(\pi, \rho) > 0$ yields the minimum bound.
+\end{proof}
+
+\begin{theorem}[Impossibility of Substituting Capacity Diversification for Correlation Control; Lean: \texttt{diversification\ub cannot\ub substitute\ub decorrelation}]
+\label{thm:div_not_decorr}
+Even under $100\%$ fallback capacity coverage ($0 < D \le K_{\mathrm{fb}}$, so $h(D, K_{\mathrm{fb}}) = 0$), whenever inter-supplier correlation exceeds the competitive solvency cutoff $\rho^{\mathrm{solv}}$ ($F > 0$, $M/2 < K < M$, $\pi_L \in (0, 1)$, $S > 0$), Pillar~IV fails and $\Gamma$ is not globally viable.
+\end{theorem}
+\begin{proof}
+Full fallback sets $h = 0$ by Theorem~\ref{thm:full_div}, but by Theorem~\ref{thm:corr_solvency}, $\rho > \rho^{\mathrm{solv}}$ strictly violates Pillar~IV.
+\end{proof}
+
+\begin{theorem}[Dual Impossibility: Zero Correlation Without Fallback Fails Hold-Up; Lean: \texttt{decorrelation\ub cannot\ub substitute\ub diversification}]
+\label{thm:decorr_not_div}
+Even under completely independent supplier infrastructure ($\rho = 0$, so $\pi_{\mathrm{joint}} = \pi_L^2$), whenever $h(D, K_{\mathrm{fb}}) > h^{\max}(\underline{m})$ ($D > 0$, $\beta > 0$, $c_{\mathrm{fb}} < p + S$), Pillar~III fails and $\Gamma$ is not globally viable.
+\end{theorem}
+\begin{proof}
+Setting $\rho = 0$ yields $\pi_{\mathrm{joint}} = \pi_L^2$, but by Theorem~\ref{thm:safe_conc}, $h > h^{\max}(\underline{m})$ strictly violates Pillar~III.
+\end{proof}
+
+\subsection{Constructive Rational Witnesses: Strict Interior, Non-Redundancy, Knife-Edge Sharpness, and Complete Boolean Independence}
+
+Table~\ref{tab:witnesses} displays six explicit rational configurations sharing baseline moral-hazard parameters $(c_0, c_e, \pi_L, \pi_H, q_d, \alpha_{\mathrm{fp}}) = (2, \tfrac{1}{2}, \tfrac{1}{10}, \tfrac{3}{10}, \tfrac{3}{4}, \tfrac{1}{4})$ (for which $\tau^{\mathrm{IC}} = 5$, $P_L = \tfrac{3}{10}$, and $T^*_{\min} = \tfrac{11}{2}$) and $(D, \underline{m}, F, S, r_2, \phi, w_2, c_{\mathrm{fb}}, \beta, M, K) = (10, 1, 10, 10, \tfrac{1}{4}, \tfrac{1}{2}, 3, 6, \tfrac{1}{2}, 20, 15)$ (inside the intermediate-capacity regime $10 = M/2 < K < M = 20$). We then extend these six configurations to a parameterized family realizing all $2^4 = 16$ Boolean truth assignments.
+
+\begin{table}[htbp]
+\centering
+\caption{Exact Rational Witnesses Proving Strict Interior Viability, Single-Pillar Non-Redundancy, and Simultaneous Knife-Edge Frontier Equality}
+\label{tab:witnesses}
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}lccccccccl@{}}
+\toprule
+Witness & $p$ & $\bar{v}$ & $(w_{\mathrm{off}}, \tau_{\mathrm{off}})$ & $\bar{\delta}$ & $\rho$ & $K_{\mathrm{fb}}$ & (I, II, III, IV) & Economic Regime \\
+\midrule
+Thm.~\ref{thm:wit_interior} (Interior) & $10$ & $10$ & $(81/10, 6)$ & $1/2$ & $1/9$ & $10$ & (T, T, T, T) & Strict slack on every constraint \\
+Thm.~\ref{thm:wit_p1} (Pillar I) & $44/5$ & $10$ & $(7, 5)$ & $1$ & $1/9$ & $10$ & (\textbf{F}, T, T, T) & Shock breaches margin floor only \\
+Thm.~\ref{thm:wit_p2} (Pillar II) & $10$ & $10$ & $(13/2, 4)$ & $1/2$ & $0$ & $10$ & (T, \textbf{F}, T, T) & LL holds; $\tau_{\mathrm{off}} < \tau^{\mathrm{IC}}$ fails IC only \\
+Thm.~\ref{thm:wit_p3} (Pillar III) & $9$ & $10$ & $(7, 5)$ & $1/2$ & $0$ & $0$ & (T, T, \textbf{F}, T) & Hold-up $w^* = \tfrac{21}{2} > p$ fails III only \\
+Thm.~\ref{thm:wit_p4} (Pillar IV) & $10$ & $9$ & $(7, 5)$ & $1/2$ & $1$ & $10$ & (T, T, T, \textbf{F}) & Correlation $\rho = 1$ fails IV only \\
+Thm.~\ref{thm:wit_knife} (Knife-Edge) & $44/5$ & $44/5$ & $(7, 5)$ & $1/2$ & $1/9$ & $45/8$ & (T, T, T, T) & Exact equality on all 4 frontiers \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{theorem}[Strict Interior Globally Viable Witness; Lean: \texttt{tight\ub witness\ub globally\ub viable\ub brokerage}]
+\label{thm:wit_interior}
+Row~1 of Table~\ref{tab:witnesses} (with positive correlation $\rho = \tfrac{1}{9} > 0$) is globally viable with strictly positive slack on every individual constraint: Pillar~I profit slack $4 > 0$, IC clawback slack $\tau_{\mathrm{off}} - \tau^{\mathrm{IC}} = 1 > 0$ (utility slack $\tfrac{1}{10} > 0$), positive clawback $\tau_{\mathrm{off}} = 6 > 0$, Limited-Liability payment slack $w_{\mathrm{off}} - \tau_{\mathrm{off}} - c_0 = \tfrac{1}{10} > 0$, Pillar~III hold-up slack $40 > 0$, and Pillar~IV competitive solvency slack $2 > 0$.
+\end{theorem}
+\begin{proof}
+At $(w_{\mathrm{off}}, \tau_{\mathrm{off}}) = (\tfrac{81}{10}, 6)$ and $\rho = \tfrac{1}{9}$, $w_{\mathrm{eff}} = \tfrac{81}{10} - \tfrac{18}{10} = \tfrac{63}{10}$, $\pi_{\mathrm{joint}} = \tfrac{1}{50}$, and $c_{\mathrm{sys}} = \tfrac{63}{10} + \tfrac{1}{2} + \tfrac{1}{4} + \tfrac{7}{20} + \tfrac{1}{5} = \tfrac{38}{5} < 10$. Thus $(p - c_{\mathrm{sys}})D - F = 14 > 10$, $w_{\mathrm{off}} - \tau_{\mathrm{off}} = \tfrac{21}{10} > 2$, $(p - 4)D - F = 50 > 10$, and $(\bar{v} - c_{\mathrm{sys}})(M - K) = 12 > 10$.
+\end{proof}
+
+\begin{theorem}[Single-Pillar Non-Redundancy Witness 1 --- Shock Breach Alone; Lean: \texttt{tight\ub witness\ub pillar1\ub failure\ub independence}]
+\label{thm:wit_p1}
+Row~2 of Table~\ref{tab:witnesses} satisfies $\neg\mathrm{Pillar1} \land \mathrm{Pillar2} \land \mathrm{Pillar3} \land \mathrm{Pillar4}$.
+\end{theorem}
+\begin{proof}
+At $\bar{\delta} = 1$ and $\rho = \tfrac{1}{9}$, $c_{\mathrm{sys}} = \tfrac{73}{10}$, so contracted net profit is $(\tfrac{44}{5} - \tfrac{73}{10})\cdot 10 - 10 = 5 < 10 = \underline{m} D$ ($\neg\mathrm{Pillar1}$), whereas $(\bar{v} - c_{\mathrm{sys}})(M - K) = \tfrac{27}{2} \ge 10$ ($\mathrm{Pillar4}$), $K_{\mathrm{fb}} = 10$ gives $w^* = 4$ ($\mathrm{Pillar3}$), and $(7, 5)$ satisfies IC and LL ($\mathrm{Pillar2}$).
+\end{proof}
+
+\begin{theorem}[Single-Pillar Non-Redundancy Witness 2 --- Moral-Hazard IC Failure Alone; Lean: \texttt{tight\ub witness\ub pillar2\ub failure\ub independence}]
+\label{thm:wit_p2}
+Row~3 of Table~\ref{tab:witnesses} satisfies $\mathrm{Pillar1} \land \neg\mathrm{Pillar2} \land \mathrm{Pillar3} \land \mathrm{Pillar4}$, with Limited Liability holding strictly ($w_{\mathrm{off}} - \tau_{\mathrm{off}} = \tfrac{5}{2} > 2 = c_0$) while Incentive Compatibility alone fails ($\tau_{\mathrm{off}} = 4 < 5 = \tau^{\mathrm{IC}}$).
+\end{theorem}
+\begin{proof}
+At $(\tfrac{13}{2}, 4)$ and $\rho = 0$, LL payment slack is $\tfrac{1}{2} > 0$, IC fails by utility slack $-\tfrac{1}{10} < 0$, and $w_{\mathrm{eff}} = \tfrac{13}{2} - \tfrac{6}{5} = \tfrac{53}{10}$ gives $c_{\mathrm{sys}} = \tfrac{13}{2} < 10$, yielding contracted profit $25 \ge 10$ ($\mathrm{Pillar1}$) and competitive profit $\tfrac{35}{2} \ge 10$ ($\mathrm{Pillar4}$).
+\end{proof}
+
+\begin{theorem}[Single-Pillar Non-Redundancy Witness 3 --- Bottleneck Hold-Up Alone; Lean: \texttt{tight\ub witness\ub pillar3\ub failure\ub independence}]
+\label{thm:wit_p3}
+Row~4 of Table~\ref{tab:witnesses} satisfies $\mathrm{Pillar1} \land \mathrm{Pillar2} \land \neg\mathrm{Pillar3} \land \mathrm{Pillar4}$ and $p < w^*(h(D, K_{\mathrm{fb}}))$.
+\end{theorem}
+\begin{proof}
+With $\rho = 0$, $c_{\mathrm{sys}} = \tfrac{67}{10}$, so Pillars~I ($p = 9$, profit $13 \ge 10$), II, and~IV ($\bar{v} = 10$, profit $\tfrac{33}{2} \ge 10$) all hold. Yet $K_{\mathrm{fb}} = 0$ sets $h = 1$, pushing $w^*(1) = 4 + \tfrac{1}{2}(9 + 10 - 6) = \tfrac{21}{2} > 9 = p$, so bargained profit is $-25 < 10$.
+\end{proof}
+
+\begin{theorem}[Single-Pillar Non-Redundancy Witness 4 --- Correlated Insolvency Alone; Lean: \texttt{tight\ub witness\ub pillar4\ub failure\ub independence}]
+\label{thm:wit_p4}
+Row~5 of Table~\ref{tab:witnesses} satisfies $\mathrm{Pillar1} \land \mathrm{Pillar2} \land \mathrm{Pillar3} \land \neg\mathrm{Pillar4}$.
+\end{theorem}
+\begin{proof}
+Under common-mode full correlation $\rho = 1$, $\pi_{\mathrm{joint}} = \tfrac{1}{10}$ and $c_{\mathrm{sys}} = \tfrac{38}{5} < 9$. Contracted profit at $p = 10$ is $14 \ge 10$ ($\mathrm{Pillar1}$), $K_{\mathrm{fb}} = 10$ gives $w^* = 4$ ($\mathrm{Pillar3}$), and $(7,5)$ satisfies $\mathrm{Pillar2}$, whereas competitive profit at $\bar{v} = 9$ drops to $(9 - \tfrac{38}{5})\cdot 5 = 7 < 10 = F$ ($\neg\mathrm{Pillar4}$).
+\end{proof}
+
+\begin{theorem}[Simultaneous Four-Pillar Knife-Edge Frontier Witness; Lean: \texttt{knife\ub edge\ub four\ub pillar\ub frontier\ub witness}]
+\label{thm:wit_knife}
+Row~6 of Table~\ref{tab:witnesses} is globally viable and simultaneously achieves exact binding equality across all four viability pillars:
+\begin{align*}
+  (p - c_{\mathrm{sys}})D - F &= \underline{m} D = 10, &
+  \tau_{\mathrm{off}} &= \tau^{\mathrm{IC}} = 5, \quad w_{\mathrm{off}} - \tau_{\mathrm{off}} = c_0 = 2, \\
+  \bigl(p - w^*(h(D, K_{\mathrm{fb}}))\bigr)D - F &= \underline{m} D = 10, &
+  (\bar{v} - c_{\mathrm{sys}})(M - K) &= F = 10.
+\end{align*}
+\end{theorem}
+\begin{proof}
+At $(w_{\mathrm{off}}, \tau_{\mathrm{off}}) = (7, 5)$ and $\rho = \tfrac{1}{9}$, $w_{\mathrm{eff}} = \tfrac{11}{2}$, $\pi_{\mathrm{joint}} = \tfrac{1}{50}$, and $c_{\mathrm{sys}} = \tfrac{34}{5}$. At $K_{\mathrm{fb}} = \tfrac{45}{8}$, $h = 1 - \tfrac{9}{16} = \tfrac{7}{16}$ and $w^*(\tfrac{7}{16}) = 4 + \tfrac{32}{5}\cdot \tfrac{7}{16} = \tfrac{34}{5}$. Substituting $p = \bar{v} = \tfrac{44}{5}$ gives $(\tfrac{44}{5} - \tfrac{34}{5})\cdot 10 - 10 = 10$ for Pillars~I and~III and $(\tfrac{44}{5} - \tfrac{34}{5})\cdot 5 = 10$ for Pillar~IV.
+\end{proof}
+
+\begin{theorem}[Complete $2^4 = 16$ Boolean Independence of the Four Viability Pillars; Lean: \texttt{complete\ub four\ub pillar\ub boolean\ub independence}]
+\label{thm:bool_indep}
+For every Boolean quadruple $(b_1, b_2, b_3, b_4) \in \{\mathrm{false}, \mathrm{true}\}^4$, modifying row~6 of Table~\ref{tab:witnesses} by fixing $\bar{v} = 10$, $\rho = 0$, $\tau_{\mathrm{off}} = 5$ if $b_2$ else $4$, $w_{\mathrm{off}} = \tfrac{11}{2} + \tfrac{3}{10}\tau_{\mathrm{off}}$, $p = 10$ if $b_1$ else $8$, $K_{\mathrm{fb}} = 10$ if $b_3$ else $0$, and $K = 15$ if $b_4$ else $18$ realizes $(\mathrm{Pillar1}, \mathrm{Pillar2}, \mathrm{Pillar3}, \mathrm{Pillar4}) = (b_1, b_2, b_3, b_4)$ while preserving Limited Liability, $M/2 < K < M$, and $c_{\mathrm{sys}} = \tfrac{67}{10} < \bar{v}$.
+\end{theorem}
+\begin{proof}
+Because $w_{\mathrm{eff}} = (\tfrac{11}{2} + \tfrac{3}{10}\tau_{\mathrm{off}}) - \tfrac{3}{10}\tau_{\mathrm{off}} = \tfrac{11}{2}$ for both $\tau_{\mathrm{off}} \in \{4, 5\}$, $c_{\mathrm{sys}} = \tfrac{67}{10}$ across all $16$ profiles. Thus Pillar~I holds at $p = 10$ ($23 \ge 10$) and fails at $p = 8$ ($3 < 10$); LL holds at both $(7, 5)$ and $(\tfrac{67}{10}, 4)$ while IC holds iff $\tau_{\mathrm{off}} = 5$; Pillar~III holds at $K_{\mathrm{fb}} = 10$ ($w^* = 4$, profit $\ge 30$) and fails at $K_{\mathrm{fb}} = 0$ ($w^* \in \{10, 11\} > p$); and Pillar~IV holds at $K = 15$ ($\tfrac{33}{2} \ge 10$) and fails at $K = 18$ ($\tfrac{33}{5} < 10$).
+\end{proof}
+
+\section{Economic Implications, Limitations, and Extensions}
+\label{sec:discussion}
+
+\subsection{Architectural and Contractual Implications for Compute Brokers}
+
+Three practical design principles emerge from our formal results:
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{Breach-detection sensitivity compresses gross upfront transfers and agency rents:} Theorems~\ref{thm:mh_opt}--\ref{thm:mh_fp} show that under positive effort cost ($c_e > 0$) and supplier limited liability, noisy fault attribution forces the broker to post higher gross upfront base transfers ($w^* = c_0 + \tau^{\mathrm{IC}}$), while false-positive alarms inflate supplier agency rent strictly and nonlinearly whenever breach-detection sensitivity is imperfect ($q_d < 1$). Investing in higher detection sensitivity $q_d$ and lower false-positive telemetry noise $\alpha_{\mathrm{fp}}$ lowers required breach slashes and agency rents simultaneously.
+  \item \textbf{Symmetric dual-primary splitting defeats bilateral hold-up under incomplete fallback:} Theorem~\ref{thm:dual_split} shows that a broker need not maintain $100\%$ redundant standby capacity ($K_{\mathrm{fb}} \ge D$) to eliminate bilateral SLA hold-up surcharges. Splitting primary volume evenly across two independent low-cost suppliers eliminates each supplier's bilateral pivotal shortfall whenever $K_{\mathrm{fb}} \ge D/2$.
+  \item \textbf{Supplier capacity diversification and correlation control govern distinct thresholds:} Theorems~\ref{thm:corr_outage}--\ref{thm:corr_solvency} and \ref{thm:div_not_decorr}--\ref{thm:decorr_not_div} demonstrate an operational separation without requiring complete infrastructure independence ($\rho = 0$): multi-supplier capacity diversification suppresses bilateral bargaining hold-up ($h \le h^{\max}$), whereas inter-supplier correlation must stay below $1$ for tail-risk reduction, below $\rho^{\mathrm{fail}}$ for multi-homing cost dominance over credit refunds, and at or below $\rho^{\mathrm{solv}}$ for intermediate-capacity competitive solvency.
+\end{enumerate}
+
+\subsection{Limitations and Scope}
+
+To obtain exact closed-form equilibria and machine-checked necessary-and-sufficient frontiers, our model adopts several stylized boundaries. First, both brokers and suppliers are modeled as risk-neutral expected-surplus maximizers subject to hard ex-post limited-liability and dynamic margin-floor constraints; whether concave risk aversion or external working-capital constraints reinforce multi-homing incentives remains a conjecture for future modeling. Second, supplier uptime effort and fault monitoring are analyzed in a binary-effort, two-signal contract benchmark under principal-favorable tie-breaking; extending to continuous effort distributions and multi-period relational contracts would permit dynamic clawback smoothing. Third, horizontal brokerage competition analyzes symmetric duopolists with homogeneous reservation ceilings $\bar{v}$ (excluding non-ceiling symmetric pairs $p \neq \bar{v}$ under $\sigma > 0$ so that a symmetric pure-strategy equilibrium exists if and only if $\sigma$ meets or exceeds the poaching cutoff, while leaving asymmetric pairs outside this characterization and proving pointwise mixed-strategy best responses under $\sigma = 0$), whereas Section~\ref{sec:synthesis} evaluates a modular conjunction of sub-model tests rather than a unified sequential game linking contract offers to ex-post renegotiation.
+
+\subsection{Formal Verification Methodology}
+
+All algebraic definitions, lemmas, and theorems in Sections~\ref{sec:routing}--\ref{sec:synthesis} are formalized in Lean~4.33.1 against Mathlib~v4.33.1 across five modules imported by \texttt{ComputeBrokerageSla.lean} (with the continuous Borel probability-law and measure-theoretic integration steps in Remark~\ref{rem:atomless} stated informally outside the algebraic formalization). An automated audit script (\texttt{audit.py}) verifies that executable Lean source (after stripping line and nested block comments) contains zero occurrences of \texttt{sorry}, \texttt{admit}, custom \texttt{axiom}, \texttt{native\_decide}, \texttt{unsafe}, \texttt{partial}, \texttt{opaque}, or \texttt{@[extern]}, compiles with zero warnings under \texttt{lake build}, and confirms via \texttt{\#print axioms} that all 64 theorems and 2 supporting lemmas depend exclusively on standard foundational axioms $\{\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}\}$. An independent exact rational test suite (\texttt{verify.py}) executes 11,951 distinct exact \texttt{fractions.Fraction} assertion checks---programmatically deduplicated by pairing each declaration and assertion identifier with its canonical mathematical input tuple ($0$ duplicate calls, $\ge 10$ distinct assertions per declaration)---mapped across all 66 Lean declarations, covering threshold interior, equality, and exterior regimes, physical $[0, 1]$ concentration-share and correlation domains, zero-effort-cost and zero-surplus boundary controls, and all 16 Boolean four-pillar viability profiles.
+
+\appendix
+\section{Complete Formalization Traceability Table}
+\label{app:traceability}
+
+Table~\ref{tab:traceability} provides a complete, one-to-one mapping between every lemma and theorem in this manuscript and its exact symbol-for-symbol Lean~4.33.1 declaration inside \texttt{ComputeBrokerageSla/}.
+
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.14\textwidth}>{\raggedright\arraybackslash}p{0.31\textwidth}>{\raggedright\arraybackslash}p{0.49\textwidth}@{}}
+\caption{Complete Paper-to-Lean 4.33.1 Formalization Traceability (64 Theorems, 2 Lemmas)}
+\label{tab:traceability}\\
+\toprule
+\textbf{Paper Ref.} & \textbf{Lean Module} & \textbf{Exact Lean 4 Identifier} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{@{}l}{\small\textit{Table~\ref{tab:traceability} continued from previous page}}\\
+\toprule
+\textbf{Paper Ref.} & \textbf{Lean Module} & \textbf{Exact Lean 4 Identifier} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{3}{r@{}}{\small\textit{Continued on next page}}\\
+\endfoot
+\bottomrule
+\endlastfoot
+Lemma~\ref{lem:merit_term} & \texttt{MeritOrderRouting.lean} & \texttt{merit\ub order\ub term\ub nonneg} \\
+Theorem~\ref{thm:cap_nec} & \texttt{MeritOrderRouting.lean} & \texttt{demand\ub feasibility\ub necessary\ub capacity} \\
+Theorem~\ref{thm:pairwise_exchange} & \texttt{MeritOrderRouting.lean} & \texttt{pairwise\ub merit\ub order\ub exchange} \\
+Theorem~\ref{thm:two_tier_opt} & \texttt{MeritOrderRouting.lean} & \texttt{two\ub supplier\ub merit\ub order\ub optimal} \\
+Theorem~\ref{thm:lp_duality} & \texttt{MeritOrderRouting.lean} & \texttt{merit\ub order\ub lp\ub duality\ub optimality} \\
+Theorem~\ref{thm:off_margin_unique} & \texttt{MeritOrderRouting.lean} & \texttt{merit\ub order\ub strict\ub uniqueness\ub off\ub margin} \\
+Theorem~\ref{thm:merit_reversal} & \texttt{MeritOrderRouting.lean} & \texttt{merit\ub order\ub reversal\ub iff} \\
+Theorem~\ref{thm:worst_shock} & \texttt{MeritOrderRouting.lean} & \texttt{worst\ub case\ub shock\ub profit\ub attained} \\
+Theorem~\ref{thm:dynamic_floor_iff} & \texttt{MeritOrderRouting.lean} & \texttt{dynamic\ub margin\ub floor\ub iff} \\
+Theorem~\ref{thm:rising_ac} & \texttt{MeritOrderRouting.lean} & \texttt{demand\ub surge\ub average\ub cost\ub strict\ub mono} \\
+Theorem~\ref{thm:scale_vs_congestion} & \texttt{MeritOrderRouting.lean} & \texttt{demand\ub shift\ub dynamic\ub floor\ub direction\ub iff} \\
+Theorem~\ref{thm:myopic_regret} & \texttt{MeritOrderRouting.lean} & \texttt{myopic\ub vs\ub robust\ub routing\ub shortfall} \\
+Theorem~\ref{thm:conc_cap} & \texttt{MeritOrderRouting.lean} & \texttt{diversification\ub cap\ub idiosyncratic\ub shock\ub bound} \\
+Theorem~\ref{thm:demand_band} & \texttt{MeritOrderRouting.lean} & \texttt{uniform\ub margin\ub floor\ub across\ub demand\ub band\ub iff} \\
+\midrule
+Theorem~\ref{thm:failover_dom} & \texttt{SlaRiskSharing.lean} & \texttt{failover\ub dominates\ub refund\ub iff} \\
+Theorem~\ref{thm:crit_pen_floor} & \texttt{SlaRiskSharing.lean} & \texttt{failover\ub strictly\ub dominated\ub below\ub critical\ub penalty} \\
+Theorem~\ref{thm:migration_thresh} & \texttt{SlaRiskSharing.lean} & \texttt{failover\ub migration\ub cost\ub threshold\ub iff} \\
+Theorem~\ref{thm:failover_rescue} & \texttt{SlaRiskSharing.lean} & \texttt{failover\ub rescue\ub insurability\ub regime\ub iff} \\
+Theorem~\ref{thm:uninsurable} & \texttt{SlaRiskSharing.lean} & \texttt{uninsurable\ub sla\ub regime\ub iff} \\
+Theorem~\ref{thm:k_backup} & \texttt{SlaRiskSharing.lean} & \texttt{multi\ub backup\ub tail\ub compression\ub and\ub marginal\ub layer} \\
+Theorem~\ref{thm:passthrough} & \texttt{SlaRiskSharing.lean} & \texttt{upstream\ub sla\ub passthrough\ub remediation\ub gain} \\
+Theorem~\ref{thm:mh_ic} & \texttt{SlaRiskSharing.lean} & \texttt{moral\ub hazard\ub ic\ub threshold\ub iff} \\
+Theorem~\ref{thm:mh_opt} & \texttt{SlaRiskSharing.lean} & \texttt{moral\ub hazard\ub optimal\ub ll\ub contract} \\
+Theorem~\ref{thm:mh_detection} & \texttt{SlaRiskSharing.lean} & \texttt{moral\ub hazard\ub rent\ub decreasing\ub in\ub detection} \\
+Theorem~\ref{thm:mh_fp} & \texttt{SlaRiskSharing.lean} & \texttt{moral\ub hazard\ub rent\ub increasing\ub in\ub false\ub positives} \\
+Theorem~\ref{thm:induce_effort} & \texttt{SlaRiskSharing.lean} & \texttt{broker\ub induces\ub high\ub effort\ub iff} \\
+Theorem~\ref{thm:mh_window} & \texttt{SlaRiskSharing.lean} & \texttt{moral\ub hazard\ub viable\ub sla\ub penalty\ub window\ub iff} \\
+\midrule
+Theorem~\ref{thm:disagreement} & \texttt{SupplierBargaining.lean} & \texttt{broker\ub disagreement\ub payoff\ub regimes\ub and\ub monotonicity} \\
+Theorem~\ref{thm:spe_price} & \texttt{SupplierBargaining.lean} & \texttt{random\ub proposer\ub spe\ub wholesale\ub price} \\
+Theorem~\ref{thm:nash_max} & \texttt{SupplierBargaining.lean} & \texttt{nash\ub product\ub global\ub maximizer} \\
+Theorem~\ref{thm:full_div} & \texttt{SupplierBargaining.lean} & \texttt{full\ub diversification\ub insulates\ub retail\ub spread} \\
+Theorem~\ref{thm:holdup_mono} & \texttt{SupplierBargaining.lean} & \texttt{holdup\ub rent\ub monotone\ub in\ub bottleneck\ub share} \\
+Theorem~\ref{thm:pool_compression} & \texttt{SupplierBargaining.lean} & \texttt{multi\ub supplier\ub pool\ub holdup\ub compression} \\
+Theorem~\ref{thm:full_extraction} & \texttt{SupplierBargaining.lean} & \texttt{full\ub retail\ub spread\ub extraction\ub iff} \\
+Theorem~\ref{thm:interior_trap} & \texttt{SupplierBargaining.lean} & \texttt{interior\ub spread\ub extraction\ub existence\ub iff} \\
+Theorem~\ref{thm:safe_conc} & \texttt{SupplierBargaining.lean} & \texttt{margin\ub floor\ub safe\ub concentration\ub iff} \\
+Theorem~\ref{thm:fallback_contagion} & \texttt{SupplierBargaining.lean} & \texttt{fallback\ub capacity\ub shock\ub holdup\ub contagion} \\
+Theorem~\ref{thm:standby_defense} & \texttt{SupplierBargaining.lean} & \texttt{ex\ub ante\ub standby\ub reservation\ub holdup\ub defense} \\
+Theorem~\ref{thm:dual_split} & \texttt{SupplierBargaining.lean} & \texttt{dual\ub primary\ub split\ub eliminates\ub pivotal\ub holdup} \\
+\midrule
+Lemma~\ref{lem:be_nonneg} & \texttt{MarginFloorCompetition.lean} & \texttt{bertrandEdgeworthDemand\ub nonneg} \\
+Theorem~\ref{thm:slack_bertrand} & \texttt{MarginFloorCompetition.lean} & \texttt{abundant\ub capacity\ub bertrand\ub zero\ub margin} \\
+Theorem~\ref{thm:scarce_eq} & \texttt{MarginFloorCompetition.lean} & \texttt{scarce\ub capacity\ub monopoly\ub floor\ub equilibrium} \\
+Theorem~\ref{thm:no_pure_eq} & \texttt{MarginFloorCompetition.lean} & \texttt{bertrand\ub edgeworth\ub no\ub pure\ub equilibrium} \\
+Theorem~\ref{thm:switching_eq} & \texttt{MarginFloorCompetition.lean} & \texttt{switching\ub cost\ub pure\ub equilibrium\ub iff} \\
+Theorem~\ref{thm:mixed_support} & \texttt{MarginFloorCompetition.lean} & \texttt{mixed\ub equilibrium\ub support\ub and\ub dispersion} \\
+Theorem~\ref{thm:mixed_cdf} & \texttt{MarginFloorCompetition.lean} & \texttt{mixed\ub equilibrium\ub cdf\ub valid\ub and\ub strict\ub mono} \\
+Theorem~\ref{thm:mixed_global} & \texttt{MarginFloorCompetition.lean} & \texttt{mixed\ub global\ub cdf\ub and\ub demand\ub expectation} \\
+Theorem~\ref{thm:mixed_indiff} & \texttt{MarginFloorCompetition.lean} & \texttt{mixed\ub equilibrium\ub indifference\ub and\ub no\ub deviation} \\
+Theorem~\ref{thm:shock_statics} & \texttt{MarginFloorCompetition.lean} & \texttt{correlated\ub wholesale\ub shock\ub compresses\ub dispersion} \\
+Theorem~\ref{thm:corr_outage} & \texttt{MarginFloorCompetition.lean} & \texttt{correlated\ub joint\ub outage\ub bounds\ub and\ub monotonicity} \\
+Theorem~\ref{thm:corr_destroy} & \texttt{MarginFloorCompetition.lean} & \texttt{correlated\ub outage\ub destroys\ub failover\ub iff} \\
+Theorem~\ref{thm:corr_solvency} & \texttt{MarginFloorCompetition.lean} & \texttt{competitive\ub correlation\ub solvency\ub threshold\ub iff} \\
+Theorem~\ref{thm:contagion} & \texttt{MarginFloorCompetition.lean} & \texttt{broker\ub default\ub spillover\ub contagion\ub iff} \\
+\midrule
+Theorem~\ref{thm:master_iff} & \texttt{ViabilitySynthesis.lean} & \texttt{master\ub four\ub pillar\ub viability\ub iff} \\
+Theorem~\ref{thm:trilemma} & \texttt{ViabilitySynthesis.lean} & \texttt{sla\ub penalty\ub trilemma\ub monotone\ub tightening} \\
+Theorem~\ref{thm:min_reserve} & \texttt{ViabilitySynthesis.lean} & \texttt{minimum\ub fallback\ub reserve\ub for\ub holdup\ub iff} \\
+Theorem~\ref{thm:max_sla_cap} & \texttt{ViabilitySynthesis.lean} & \texttt{unified\ub maximum\ub sla\ub penalty\ub cap\ub iff} \\
+Theorem~\ref{thm:div_not_decorr} & \texttt{ViabilitySynthesis.lean} & \texttt{diversification\ub cannot\ub substitute\ub decorrelation} \\
+Theorem~\ref{thm:decorr_not_div} & \texttt{ViabilitySynthesis.lean} & \texttt{decorrelation\ub cannot\ub substitute\ub diversification} \\
+Theorem~\ref{thm:wit_interior} & \texttt{ViabilitySynthesis.lean} & \texttt{tight\ub witness\ub globally\ub viable\ub brokerage} \\
+Theorem~\ref{thm:wit_p1} & \texttt{ViabilitySynthesis.lean} & \texttt{tight\ub witness\ub pillar1\ub failure\ub independence} \\
+Theorem~\ref{thm:wit_p2} & \texttt{ViabilitySynthesis.lean} & \texttt{tight\ub witness\ub pillar2\ub failure\ub independence} \\
+Theorem~\ref{thm:wit_p3} & \texttt{ViabilitySynthesis.lean} & \texttt{tight\ub witness\ub pillar3\ub failure\ub independence} \\
+Theorem~\ref{thm:wit_p4} & \texttt{ViabilitySynthesis.lean} & \texttt{tight\ub witness\ub pillar4\ub failure\ub independence} \\
+Theorem~\ref{thm:wit_knife} & \texttt{ViabilitySynthesis.lean} & \texttt{knife\ub edge\ub four\ub pillar\ub frontier\ub witness} \\
+Theorem~\ref{thm:bool_indep} & \texttt{ViabilitySynthesis.lean} & \texttt{complete\ub four\ub pillar\ub boolean\ub independence} \\
+\end{longtable}
+}
+
+\begin{thebibliography}{99}
+
+\bibitem{binmore1986}
+K.~Binmore, A.~Rubinstein, and A.~Wolinsky,
+``The Nash bargaining solution in economic modelling,''
+\textit{RAND Journal of Economics}, vol.~17, no.~2, pp.~176--188, 1986.
+
+\bibitem{borenstein2005}
+S.~Borenstein and S.~Holland,
+``On the efficiency of competitive electricity markets with time-invariant retail prices,''
+\textit{RAND Journal of Economics}, vol.~36, no.~3, pp.~469--493, 2005.
+
+\bibitem{edgeworth1925}
+F.~Y.~Edgeworth,
+``The pure theory of monopoly,''
+in \textit{Papers Relating to Political Economy}, vol.~1, pp.~111--142, Macmillan, London, 1925.
+
+\bibitem{grossman1986}
+S.~J.~Grossman and O.~D.~Hart,
+``The costs and benefits of ownership: A theory of vertical and lateral integration,''
+\textit{Journal of Political Economy}, vol.~94, no.~4, pp.~691--719, 1986.
+
+\bibitem{holmstrom1979}
+B.~Holmstr\"{o}m,
+``Moral hazard and observability,''
+\textit{Bell Journal of Economics}, vol.~10, no.~1, pp.~74--91, 1979.
+
+\bibitem{innes1990}
+R.~D.~Innes,
+``Limited liability and incentive contracting with ex-ante action choices,''
+\textit{Journal of Economic Theory}, vol.~52, no.~1, pp.~45--67, 1990.
+
+\bibitem{joskow2007}
+P.~Joskow and J.~Tirole,
+``Reliability and competitive electricity markets,''
+\textit{RAND Journal of Economics}, vol.~38, no.~1, pp.~60--84, 2007.
+
+\bibitem{klemperer1987}
+P.~Klemperer,
+``Markets with consumer switching costs,''
+\textit{Quarterly Journal of Economics}, vol.~102, no.~2, pp.~375--394, 1987.
+
+\bibitem{kreps1983}
+D.~M.~Kreps and J.~A.~Scheinkman,
+``Quantity precommitment and Bertrand competition yield Cournot outcomes,''
+\textit{Bell Journal of Economics}, vol.~14, no.~2, pp.~326--337, 1983.
+
+\bibitem{laffont2002}
+J.-J.~Laffont and D.~Martimort,
+\textit{The Theory of Incentives: The Principal--Agent Model}.
+Princeton University Press, Princeton, NJ, 2002.
+
+\bibitem{nash1950}
+J.~F.~Nash,
+``The bargaining problem,''
+\textit{Econometrica}, vol.~18, no.~2, pp.~155--162, 1950.
+
+\bibitem{varian1980}
+H.~R.~Varian,
+``A model of sales,''
+\textit{American Economic Review}, vol.~70, no.~4, pp.~651--659, 1980.
+
+\bibitem{williamson1979}
+O.~E.~Williamson,
+``Transaction-cost economics: The governance of contractual relations,''
+\textit{Journal of Law and Economics}, vol.~22, no.~2, pp.~233--261, 1979.
+
+\end{thebibliography}
+
+\end{document}

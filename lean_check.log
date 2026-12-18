@@ -1,0 +1,149 @@
+=== ComputeBrokerageSla Lean 4 Audit (6 files) ===
+  [SCAN] ComputeBrokerageSla.lean: 0 theorems, 0 lemmas, 0 forbidden tokens
+  [SCAN] ComputeBrokerageSla/MarginFloorCompetition.lean: 13 theorems, 1 lemmas, 0 forbidden tokens
+  [SCAN] ComputeBrokerageSla/MeritOrderRouting.lean: 13 theorems, 1 lemmas, 0 forbidden tokens
+  [SCAN] ComputeBrokerageSla/SlaRiskSharing.lean: 13 theorems, 0 lemmas, 0 forbidden tokens
+  [SCAN] ComputeBrokerageSla/SupplierBargaining.lean: 12 theorems, 0 lemmas, 0 forbidden tokens
+  [SCAN] ComputeBrokerageSla/ViabilitySynthesis.lean: 13 theorems, 0 lemmas, 0 forbidden tokens
+
+=== Running `nice -n 15 lake build` ===
+Build completed successfully (3017 jobs).
+  [PASS] `lake build` succeeded with 0 errors and 0 warnings.
+
+=== Auditing `#print axioms` across 66 declarations ===
+
+--- Raw #print axioms output ---
+'ComputeBrokerageSla.abundant_capacity_bertrand_zero_margin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.scarce_capacity_monopoly_floor_equilibrium' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.bertrand_edgeworth_no_pure_equilibrium' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.switching_cost_pure_equilibrium_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.mixed_equilibrium_support_and_dispersion' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.mixed_equilibrium_cdf_valid_and_strict_mono' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.mixed_global_cdf_and_demand_expectation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.mixed_equilibrium_indifference_and_no_deviation' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.correlated_wholesale_shock_compresses_dispersion' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.correlated_joint_outage_bounds_and_monotonicity' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.correlated_outage_destroys_failover_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.competitive_correlation_solvency_threshold_iff' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.broker_default_spillover_contagion_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.demand_feasibility_necessary_capacity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.pairwise_merit_order_exchange' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.two_supplier_merit_order_optimal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.merit_order_lp_duality_optimality' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.merit_order_strict_uniqueness_off_margin' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.merit_order_reversal_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.worst_case_shock_profit_attained' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.dynamic_margin_floor_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.demand_surge_average_cost_strict_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.demand_shift_dynamic_floor_direction_iff' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.myopic_vs_robust_routing_shortfall' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.diversification_cap_idiosyncratic_shock_bound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.uniform_margin_floor_across_demand_band_iff' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.failover_dominates_refund_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.failover_strictly_dominated_below_critical_penalty' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.failover_migration_cost_threshold_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.failover_rescue_insurability_regime_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.uninsurable_sla_regime_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.multi_backup_tail_compression_and_marginal_layer' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.upstream_sla_passthrough_remediation_gain' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.moral_hazard_ic_threshold_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.moral_hazard_optimal_ll_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.moral_hazard_rent_decreasing_in_detection' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.moral_hazard_rent_increasing_in_false_positives' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.broker_induces_high_effort_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.moral_hazard_viable_sla_penalty_window_iff' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.broker_disagreement_payoff_regimes_and_monotonicity' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.random_proposer_spe_wholesale_price' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.nash_product_global_maximizer' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.full_diversification_insulates_retail_spread' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.holdup_rent_monotone_in_bottleneck_share' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.multi_supplier_pool_holdup_compression' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.full_retail_spread_extraction_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.interior_spread_extraction_existence_iff' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.margin_floor_safe_concentration_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.fallback_capacity_shock_holdup_contagion' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.ex_ante_standby_reservation_holdup_defense' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.dual_primary_split_eliminates_pivotal_holdup' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.master_four_pillar_viability_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.sla_penalty_trilemma_monotone_tightening' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.minimum_fallback_reserve_for_holdup_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.unified_maximum_sla_penalty_cap_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.diversification_cannot_substitute_decorrelation' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.decorrelation_cannot_substitute_diversification' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.tight_witness_globally_viable_brokerage' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.tight_witness_pillar1_failure_independence' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.tight_witness_pillar2_failure_independence' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.tight_witness_pillar3_failure_independence' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.tight_witness_pillar4_failure_independence' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.knife_edge_four_pillar_frontier_witness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.complete_four_pillar_boolean_independence' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ComputeBrokerageSla.bertrandEdgeworthDemand_nonneg' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ComputeBrokerageSla.merit_order_term_nonneg' depends on axioms: [propext, Classical.choice, Quot.sound]
+  [PASS] Theorems verified: 64 (target 50-68)
+  [PASS] Supporting lemmas verified: 2
+  [PASS] 100% of 66 declarations depend only on subsets of ['Classical.choice', 'Quot.sound', 'propext'].
+=== AUDIT PASSED 100% ===
